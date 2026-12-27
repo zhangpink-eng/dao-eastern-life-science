@@ -1,0 +1,17 @@
+{
+  "name": "道枢 · DaoShu — 东方生命科学修行体系",
+  "short_name": "道枢",
+  "description": "贯通佛、道、儒、瑜伽四大东方实修传统与现代生命科学（神经科学、自主神经调节、身心整合）的交互式学习与实修系统。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F3EA",
+  "theme_color": "#2F6E5D",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
