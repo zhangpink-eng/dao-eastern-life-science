@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   CalendarDays,
   CheckCircle2,
   Compass,
   Flame,
+  FlaskConical,
+  Headphones,
   HelpCircle,
   SunMoon,
   Timer,
@@ -15,24 +18,33 @@ import { MeditationTimer } from '../components/practice/MeditationTimer';
 import { CircadianMeridianDial } from '../components/practice/CircadianMeridianDial';
 import { StructuredPrograms } from '../components/practice/StructuredPrograms';
 import { PathDiagnosisQuiz } from '../components/practice/PathDiagnosisQuiz';
+import { GuidedSessionPlayer } from '../components/practice/GuidedSessionPlayer';
+import { BioSelfExperimentLab } from '../components/practice/BioSelfExperimentLab';
+import { EvidenceMatrix } from '../components/practice/EvidenceMatrix';
 import { SCENARIO_QUIZZES } from '../data/quizzes';
 import { TRADITION_MAP } from '../data/traditions';
 import { soundscapeEngine } from '../services/soundEngine';
 import { usePractice } from '../context/PracticeContext';
 
 type PracticeTab =
+  | 'guided'
   | 'breathing'
   | 'meditation'
+  | 'biolab'
   | 'rhythm'
   | 'programs'
+  | 'evidence'
   | 'diagnosis'
   | 'scenarios';
 
 const VALID_TABS: PracticeTab[] = [
+  'guided',
   'breathing',
   'meditation',
+  'biolab',
   'rhythm',
   'programs',
+  'evidence',
   'diagnosis',
   'scenarios',
 ];
@@ -74,14 +86,17 @@ export const PracticePage: React.FC = () => {
     label: string;
     icon: React.FC<{ className?: string }>;
   }> = [
+    { id: 'guided', label: '沉浸导引课', icon: Headphones },
     { id: 'breathing', label: '呼吸调息', icon: Wind },
     { id: 'meditation', label: '颂钵声景', icon: Timer },
+    { id: 'biolab', label: '身心微实验', icon: Activity },
     { id: 'rhythm', label: '子午节律', icon: SunMoon },
     {
       id: 'programs',
-      label: completedProgramDays.length > 0 ? `7日微课 (${completedProgramDays.length})` : '7日微课',
+      label: completedProgramDays.length > 0 ? `7 日微课 (${completedProgramDays.length})` : '7 日微课',
       icon: CalendarDays,
     },
+    { id: 'evidence', label: '实证证据库', icon: FlaskConical },
     { id: 'diagnosis', label: '路径诊断', icon: Compass },
     {
       id: 'scenarios',
@@ -95,13 +110,13 @@ export const PracticePage: React.FC = () => {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-jade)]">
-            <Wind className="h-4 w-4" /> 静心工坊 · 具身实修场域
+            <Wind className="h-4 w-4" /> 静心工坊 · 具身实修与科学实证场域
           </div>
           <h1 className="font-serif-editorial text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-            调息 · 静坐 · 子午节律 · 7 日微课
+            导引 · 调息 · 微实验 · 实证证据
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            颂钵、木鱼与五轨东方声景均由浏览器 Web Audio 离线合成，完成即刻写入个人书房打卡。
+            语音导引、颂钵木鱼与五轨东方声景均在浏览器本地合成，身心实验与实修打卡自动归档至个人书房。
           </p>
         </div>
 
@@ -121,32 +136,41 @@ export const PracticePage: React.FC = () => {
         </div>
       </header>
 
-      {/* 六大功能标签（响应式不折行、不溢出） */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 九大功能药丸标签（自适应换行，绝不挤爆或截断） */}
+      <nav
+        aria-label="静心工坊模块导航"
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5"
+      >
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => switchTab(id)}
-            className={`inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2.5 text-xs font-semibold transition ${
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeTab === id
                 ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/50 hover:text-[var(--text-primary)]'
             }`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{label}</span>
+            <span>{label}</span>
           </button>
         ))}
-      </div>
+      </nav>
+
+      {activeTab === 'guided' && <GuidedSessionPlayer />}
 
       {activeTab === 'breathing' && <BreathingPacer initialPatternId={patternParam} />}
 
       {activeTab === 'meditation' && <MeditationTimer />}
 
+      {activeTab === 'biolab' && <BioSelfExperimentLab />}
+
       {activeTab === 'rhythm' && <CircadianMeridianDial onStartPattern={handleStartPattern} />}
 
       {activeTab === 'programs' && <StructuredPrograms onStartPattern={handleStartPattern} />}
+
+      {activeTab === 'evidence' && <EvidenceMatrix />}
 
       {activeTab === 'diagnosis' && <PathDiagnosisQuiz />}
 

@@ -1,12 +1,15 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
   ArrowRight,
   BookOpenText,
   Clock,
   Compass,
   Flame,
+  FlaskConical,
   GitBranch,
+  Headphones,
   Layers,
   MessageSquareQuote,
   Music,
@@ -401,6 +404,86 @@ export const HomePage: React.FC = () => {
               <p className="mt-1 text-xs text-[var(--text-secondary)]">{m.subtitle}</p>
             </Link>
           ))}
+        </div>
+      </section>
+
+      {/* V3.5 沉浸式语音导引课 & 可观测身心微实验 / 实证证据库 */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-serif-editorial text-2xl font-bold text-[var(--text-primary)]">
+              沉浸导引与可观测实证
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              跟练语音声景全流程导引，并用脉搏心率、屏息耐受与文献矩阵亲证身心变化
+            </p>
+          </div>
+          <Link
+            to="/practice?tab=guided"
+            className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--accent-jade)] hover:underline"
+          >
+            前往静心工坊 →
+          </Link>
+        </div>
+
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <Link
+            to="/practice?tab=guided"
+            className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-jade)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] text-[var(--accent-jade)]">
+              <Headphones className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  沉浸式语音导引课
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-jade)]">
+                  V3.5 禅堂
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                六节全流程东方导引课：中文温和语声、颂钵木鱼提示与推荐声景自动淡入，支持全屏暗色禅意专注模式。
+              </p>
+              <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-jade)] transition group-hover:translate-x-0.5">
+                开启随身禅堂 <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </div>
+          </Link>
+
+          <div className="card-editorial flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-indigo)] p-5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-indigo)_14%,transparent)] text-[var(--accent-indigo)]">
+              <Activity className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  可观测身心微实验 · 实证证据库
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-indigo)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-indigo)]">
+                  V3.5 实证
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                轻点脉搏测算调息前后心率、BOLT 屏息耐受与止观走神追踪；对照 20 项分级临床与神经影像证据纠偏误区。
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <Link
+                  to="/practice?tab=biolab"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--accent-indigo)]/35 bg-[color-mix(in_srgb,var(--accent-indigo)_10%,var(--bg-surface))] px-3 py-1.5 text-xs font-semibold text-[var(--accent-indigo)] transition hover:opacity-88"
+                >
+                  <Activity className="h-3.5 w-3.5" /> 身心微实验 <ArrowRight className="h-3 w-3" />
+                </Link>
+                <Link
+                  to="/practice?tab=evidence"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)]"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" /> 实证证据库 <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

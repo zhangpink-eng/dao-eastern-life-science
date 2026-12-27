@@ -1,14 +1,71 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
   Clock,
+  Pause,
+  Play,
+  RotateCcw,
   Sparkles,
+  Volume2,
+  VolumeX,
   Wind,
 } from 'lucide-react';
 import { MOVEMENT_PRACTICES, type MovementPractice } from '../../data/resonanceArt';
+import { playSingingBowl, playWoodenFish } from '../../services/soundEngine';
+import { usePractice } from '../../context/PracticeContext';
+
+const PACE_OPTIONS = [
+  { seconds: 6, label: '6s 轻快' },
+  { seconds: 10, label: '10s 舒缓' },
+  { seconds: 14, label: '14s 深沉' },
+] as const;
+
+function cancelSpeechSafely(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // ignore speech cancel errors
+  }
+}
+
+function speakStepCue(text: string): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 0.92;
+    utterance.pitch = 0.98;
+    const voices = window.speechSynthesis.getVoices();
+    const zhVoice =
+      voices.find((v) => v.lang.toLowerCase().includes('zh-cn')) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
+    if (zhVoice) {
+      utterance.voice = zhVoice;
+    }
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // silently ignore environments without Chinese voice packs
+  }
+}
+
+function getBreathCoachPrompt(breath: string, progress: number): string {
+  switch (breath) {
+    case '吸气':
+      return progress < 0.65 ? '缓缓吸气，展开胸肋' : '气满微停，松肩沉肘';
+    case '呼气':
+      return progress < 0.7 ? '绵长呼气，气沉丹田' : '呼尽松沉，周身归静';
+    case '微屏':
+      return '轻柔微屏，切勿憋气用力';
+    default:
+      return '自然呼吸，专注筋骨节律';
+  }
+}
 
 const BREATH_BADGE: Record<string, { bg: string; color: string }> = {
   吸气: {
@@ -338,22 +395,188 @@ const PoseIllustration: React.FC<{
 };
 
 export const MovementGuide: React.FC = () => {
+  const { addPracticeLog } = usePractice();
   const [selectedId, setSelectedId] = useState<string>(MOVEMENT_PRACTICES[0]?.id ?? '');
   const [stepIdx, setStepIdx] = useState(0);
+
+  // 实时节奏跟练教练模式状态
+  const [coachRunning, setCoachRunning] = useState(false);
+  const [coachFinished, setCoachFinished] = useState(false);
+  const [paceSeconds, setPaceSeconds] = useState<number>(10);
+  const [stepElapsedSec, setStepElapsedSec] = useState(0);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [fishEnabled, setFishEnabled] = useState(true);
+  const [coachLogged, setCoachLogged] = useState(false);
+
+  const coachTimerRef = useRef<number | null>(null);
+  const stepIdxRef = useRef(0);
+  const stepElapsedRef = useRef(0);
+  const voiceRef = useRef(voiceEnabled);
+  const fishRef = useRef(fishEnabled);
+
+  useEffect(() => {
+    voiceRef.current = voiceEnabled;
+  }, [voiceEnabled]);
+
+  useEffect(() => {
+    fishRef.current = fishEnabled;
+  }, [fishEnabled]);
+
+  useEffect(() => {
+    stepIdxRef.current = stepIdx;
+  }, [stepIdx]);
 
   const practice = useMemo(
     () => MOVEMENT_PRACTICES.find((p) => p.id === selectedId) ?? MOVEMENT_PRACTICES[0],
     [selectedId],
   );
 
+  const stopCoachTimer = useCallback(() => {
+    if (coachTimerRef.current !== null) {
+      window.clearInterval(coachTimerRef.current);
+      coachTimerRef.current = null;
+    }
+  }, []);
+
+  const announceStep = useCallback((step: MovementPractice['steps'][number] | undefined) => {
+    if (!step) return;
+    if (fishRef.current) {
+      playWoodenFish({ pitch: 500, volume: 0.22 });
+    }
+    if (voiceRef.current) {
+      speakStepCue(`第 ${step.step} 步，${step.title}。${step.breath}。${step.postureCue}`);
+    }
+  }, []);
+
+  const resetCoach = useCallback(() => {
+    stopCoachTimer();
+    cancelSpeechSafely();
+    setCoachRunning(false);
+    setCoachFinished(false);
+    setCoachLogged(false);
+    setStepIdx(0);
+    stepIdxRef.current = 0;
+    setStepElapsedSec(0);
+    stepElapsedRef.current = 0;
+  }, [stopCoachTimer]);
+
+  // 卸载时清理定时器与语音播报
+  useEffect(() => {
+    return () => {
+      stopCoachTimer();
+      cancelSpeechSafely();
+    };
+  }, [stopCoachTimer]);
+
+  // 跟练主计时循环
+  useEffect(() => {
+    if (!coachRunning || !practice || practice.steps.length === 0) {
+      stopCoachTimer();
+      return;
+    }
+
+    coachTimerRef.current = window.setInterval(() => {
+      const nextElapsed = Math.round((stepElapsedRef.current + 0.1) * 10) / 10;
+      if (nextElapsed < paceSeconds) {
+        stepElapsedRef.current = nextElapsed;
+        setStepElapsedSec(nextElapsed);
+        return;
+      }
+
+      // 进入下一步或收功
+      const nextIdx = stepIdxRef.current + 1;
+      if (nextIdx < practice.steps.length) {
+        stepIdxRef.current = nextIdx;
+        setStepIdx(nextIdx);
+        stepElapsedRef.current = 0;
+        setStepElapsedSec(0);
+        announceStep(practice.steps[nextIdx]);
+      } else {
+        stopCoachTimer();
+        stepElapsedRef.current = paceSeconds;
+        setStepElapsedSec(paceSeconds);
+        setCoachRunning(false);
+        setCoachFinished(true);
+        playSingingBowl({ pitch: 220, duration: 5.2, volume: 0.26 });
+        if (voiceRef.current) {
+          speakStepCue(`${practice.name}一轮圆满收功，请缓收双掌，静立片刻。`);
+        }
+      }
+    }, 100);
+
+    return stopCoachTimer;
+  }, [announceStep, coachRunning, paceSeconds, practice, stopCoachTimer]);
+
   if (!practice) return null;
 
   const currentStep = practice.steps[Math.min(stepIdx, practice.steps.length - 1)] ?? practice.steps[0];
   const badgeStyle = BREATH_BADGE[currentStep.breath] ?? BREATH_BADGE['自然呼吸'];
+  const totalSec = practice.steps.length * paceSeconds;
+  const completedSec = Math.min(totalSec, stepIdx * paceSeconds + stepElapsedSec);
+  const stepProgress = Math.min(1, stepElapsedSec / Math.max(1, paceSeconds));
+  const stepRemainingSec = Math.max(0, Math.ceil(paceSeconds - stepElapsedSec));
+  const totalRemainingSec = Math.max(0, Math.ceil(totalSec - completedSec));
 
   const handleSelectPractice = (id: string) => {
+    resetCoach();
     setSelectedId(id);
-    setStepIdx(0);
+  };
+
+  const handleToggleCoach = () => {
+    if (coachRunning) {
+      setCoachRunning(false);
+      cancelSpeechSafely();
+      return;
+    }
+    if (coachFinished) {
+      setCoachFinished(false);
+      setCoachLogged(false);
+      setStepIdx(0);
+      stepIdxRef.current = 0;
+      setStepElapsedSec(0);
+      stepElapsedRef.current = 0;
+      setCoachRunning(true);
+      announceStep(practice.steps[0]);
+      return;
+    }
+    setCoachRunning(true);
+    if (stepElapsedRef.current === 0) {
+      announceStep(practice.steps[stepIdxRef.current]);
+    }
+  };
+
+  const handleManualStep = (nextIdx: number) => {
+    const bounded = Math.max(0, Math.min(practice.steps.length - 1, nextIdx));
+    setStepIdx(bounded);
+    stepIdxRef.current = bounded;
+    setStepElapsedSec(0);
+    stepElapsedRef.current = 0;
+    setCoachFinished(false);
+    setCoachLogged(false);
+    if (coachRunning) {
+      announceStep(practice.steps[bounded]);
+    }
+  };
+
+  const handleChangePace = (seconds: number) => {
+    setPaceSeconds(seconds);
+    setStepElapsedSec(0);
+    stepElapsedRef.current = 0;
+    if (coachFinished) {
+      setCoachFinished(false);
+      setCoachLogged(false);
+    }
+  };
+
+  const handleLogCoachPractice = () => {
+    if (coachLogged) return;
+    addPracticeLog({
+      type: 'contemplation',
+      durationMinutes: Math.max(1, Math.round(totalSec / 60)),
+      traditionId: practice.traditionId,
+      note: `动功跟练：${practice.name}`,
+    });
+    setCoachLogged(true);
   };
 
   return (
@@ -404,6 +627,144 @@ export const MovementGuide: React.FC = () => {
         </div>
       </div>
 
+      {/* 实时节奏跟练教练控制栏 */}
+      <div className="card-editorial rounded-3xl p-4 sm:p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleCoach}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-jade)] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-92"
+            >
+              {coachRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {coachRunning ? '暂停跟练' : coachFinished ? '再练一轮' : '开始自动跟练'}
+            </button>
+            <button
+              type="button"
+              onClick={resetCoach}
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> 重置
+            </button>
+            <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+              一轮约 {totalSec} 秒（{practice.steps.length} 步）
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 单步节奏切换 */}
+            <div className="flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1">
+              {PACE_OPTIONS.map((opt) => {
+                const active = paceSeconds === opt.seconds;
+                return (
+                  <button
+                    key={opt.seconds}
+                    type="button"
+                    onClick={() => handleChangePace(opt.seconds)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      active
+                        ? 'bg-[var(--bg-surface)] text-[var(--accent-jade)] shadow-sm'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 语音播报开关 */}
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceEnabled((v) => {
+                  const next = !v;
+                  if (!next) cancelSpeechSafely();
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-all ${
+                voiceEnabled
+                  ? 'border-[var(--accent-indigo)] bg-[color-mix(in_srgb,var(--accent-indigo)_12%,transparent)] text-[var(--accent-indigo)]'
+                  : 'border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {voiceEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              语音口令
+            </button>
+
+            {/* 换式木鱼轻敲开关 */}
+            <button
+              type="button"
+              onClick={() => setFishEnabled((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-all ${
+                fishEnabled
+                  ? 'border-[var(--accent-amber)] bg-[color-mix(in_srgb,var(--accent-amber)_12%,transparent)] text-[var(--accent-amber)]'
+                  : 'border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {fishEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              换式木鱼
+            </button>
+          </div>
+        </div>
+
+        {/* 运行进度条与呼吸节律提示 */}
+        {(coachRunning || stepElapsedSec > 0 || coachFinished) && (
+          <div className="mt-4 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/55 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {coachFinished
+                    ? `圆满收功 · 已完成全部 ${practice.steps.length} 步`
+                    : `第 ${stepIdx + 1} / ${practice.steps.length} 步 · ${currentStep.title}`}
+                </span>
+                {!coachFinished && (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                    style={{ backgroundColor: badgeStyle.bg, color: badgeStyle.color }}
+                  >
+                    {getBreathCoachPrompt(currentStep.breath, stepProgress)}
+                  </span>
+                )}
+              </div>
+              <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--text-secondary)]">
+                {coachFinished
+                  ? `用时 ${totalSec}s`
+                  : `本步剩 ${stepRemainingSec}s · 总剩 ${totalRemainingSec}s`}
+              </span>
+            </div>
+
+            <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-[var(--bg-surface)]">
+              <div
+                className="h-full rounded-full transition-all duration-150"
+                style={{
+                  width: `${coachFinished ? 100 : Math.min(100, stepProgress * 100)}%`,
+                  backgroundColor: coachFinished ? 'var(--accent-jade)' : badgeStyle.color,
+                }}
+              />
+            </div>
+
+            {coachFinished && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color-mix(in_srgb,var(--accent-jade)_32%,var(--border-color))] bg-[color-mix(in_srgb,var(--accent-jade)_10%,transparent)] px-3.5 py-2.5">
+                <span className="text-xs text-[var(--text-secondary)]">
+                  颂钵已鸣，缓收双掌归丹田。可将本次 {Math.max(1, Math.round(totalSec / 60))} 分钟动功跟练记入修学书房。
+                </span>
+                <button
+                  type="button"
+                  disabled={coachLogged}
+                  onClick={handleLogCoachPractice}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent-jade)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-92 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {coachLogged ? '已写入实修打卡' : '写入实修打卡'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* 主体：左 SVG 示意，右分步演练 */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <div className="card-editorial rounded-3xl p-4 sm:p-5 lg:col-span-5">
@@ -437,7 +798,7 @@ export const MovementGuide: React.FC = () => {
                     <button
                       key={s.step}
                       type="button"
-                      onClick={() => setStepIdx(idx)}
+                      onClick={() => handleManualStep(idx)}
                       className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-medium transition-all ${
                         isActive
                           ? 'bg-[var(--accent-jade)] text-white shadow-sm'
@@ -453,7 +814,7 @@ export const MovementGuide: React.FC = () => {
                 <button
                   type="button"
                   disabled={stepIdx === 0}
-                  onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+                  onClick={() => handleManualStep(stepIdx - 1)}
                   aria-label="上一步"
                   className="rounded-lg border border-[var(--border-color)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-35"
                 >
@@ -462,7 +823,7 @@ export const MovementGuide: React.FC = () => {
                 <button
                   type="button"
                   disabled={stepIdx >= practice.steps.length - 1}
-                  onClick={() => setStepIdx((i) => Math.min(practice.steps.length - 1, i + 1))}
+                  onClick={() => handleManualStep(stepIdx + 1)}
                   aria-label="下一步"
                   className="rounded-lg border border-[var(--border-color)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-35"
                 >
