@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   BookOpenText,
+  Brain,
   Clock,
   Compass,
   Flame,
@@ -12,8 +13,10 @@ import {
   Globe2,
   Headphones,
   Layers,
+  ListChecks,
   MessageSquareQuote,
   Music,
+  Network,
   Orbit,
   Scan,
   Sparkles,
@@ -665,6 +668,75 @@ export const HomePage: React.FC = () => {
             </div>
           </Link>
         </div>
+      </section>
+
+      {/* V4.5 收官快捷入口：概念星图 / 早晚课编排 / SRS 与费曼自测 */}
+      <section className="grid items-start gap-4 md:grid-cols-3">
+        <Link
+          to="/models?view=starmap"
+          className="card-editorial group flex items-start gap-3.5 rounded-2xl border-l-4 border-l-[var(--accent-lotus)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-lotus)_14%,transparent)] text-[var(--accent-lotus)]">
+            <Network className="h-4.5 w-4.5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <h2 className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+                全站概念星图
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-lotus)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-lotus)]">
+                V4.5 星轨
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              漫游 60 术语 × 24 宗师 × 16 经典 × 6 大模型关联网络。
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          to="/practice?tab=routine"
+          className="card-editorial group flex items-start gap-3.5 rounded-2xl border-l-4 border-l-[var(--accent-jade)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] text-[var(--accent-jade)]">
+            <ListChecks className="h-4.5 w-4.5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <h2 className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+                早晚课仪式编排
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-jade)]">
+                V4.5 仪式
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              自由编排调息、声景静坐与观照步骤，一键连贯执行。
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          to="/study?section=internalize"
+          className="card-editorial group flex items-start gap-3.5 rounded-2xl border-l-4 border-l-[var(--accent-indigo)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-indigo)_14%,transparent)] text-[var(--accent-indigo)]">
+            <Brain className="h-4.5 w-4.5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <h2 className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+                SRS 闪卡与费曼自测
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-indigo)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-indigo)]">
+                V4.5 内化
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              间隔复习收藏法语与术语，用白话自测检验核心心法。
+            </p>
+          </div>
+        </Link>
       </section>
 
       {/* 底部研习快捷入口 */}

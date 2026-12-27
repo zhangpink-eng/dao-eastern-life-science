@@ -9,6 +9,7 @@ import {
   FlaskConical,
   Headphones,
   HelpCircle,
+  ListChecks,
   SunMoon,
   Timer,
   Wind,
@@ -21,6 +22,7 @@ import { PathDiagnosisQuiz } from '../components/practice/PathDiagnosisQuiz';
 import { GuidedSessionPlayer } from '../components/practice/GuidedSessionPlayer';
 import { BioSelfExperimentLab } from '../components/practice/BioSelfExperimentLab';
 import { EvidenceMatrix } from '../components/practice/EvidenceMatrix';
+import { RoutineBuilder } from '../components/practice/RoutineBuilder';
 import { SCENARIO_QUIZZES } from '../data/quizzes';
 import { TRADITION_MAP } from '../data/traditions';
 import { soundscapeEngine } from '../services/soundEngine';
@@ -33,6 +35,7 @@ type PracticeTab =
   | 'biolab'
   | 'rhythm'
   | 'programs'
+  | 'routine'
   | 'evidence'
   | 'diagnosis'
   | 'scenarios';
@@ -44,6 +47,7 @@ const VALID_TABS: PracticeTab[] = [
   'biolab',
   'rhythm',
   'programs',
+  'routine',
   'evidence',
   'diagnosis',
   'scenarios',
@@ -96,6 +100,7 @@ export const PracticePage: React.FC = () => {
       label: completedProgramDays.length > 0 ? `7 日微课 (${completedProgramDays.length})` : '7 日微课',
       icon: CalendarDays,
     },
+    { id: 'routine', label: '早晚课编排', icon: ListChecks },
     { id: 'evidence', label: '实证证据库', icon: FlaskConical },
     { id: 'diagnosis', label: '路径诊断', icon: Compass },
     {
@@ -136,7 +141,7 @@ export const PracticePage: React.FC = () => {
         </div>
       </header>
 
-      {/* 九大功能药丸标签（自适应换行，绝不挤爆或截断） */}
+      {/* 十大功能药丸标签（自适应换行，绝不挤爆或截断） */}
       <nav
         aria-label="静心工坊模块导航"
         className="flex flex-wrap gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5"
@@ -169,6 +174,8 @@ export const PracticePage: React.FC = () => {
       {activeTab === 'rhythm' && <CircadianMeridianDial onStartPattern={handleStartPattern} />}
 
       {activeTab === 'programs' && <StructuredPrograms onStartPattern={handleStartPattern} />}
+
+      {activeTab === 'routine' && <RoutineBuilder />}
 
       {activeTab === 'evidence' && <EvidenceMatrix />}
 

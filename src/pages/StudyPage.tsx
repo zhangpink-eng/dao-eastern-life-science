@@ -1,14 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   BookMarked,
   BookOpenText,
+  Brain,
   CalendarCheck2,
   Compass,
   Download,
   FileText,
   Flame,
+  Image as ImageIcon,
+  LayoutGrid,
   PenLine,
   Quote,
   Stethoscope,
@@ -19,6 +22,10 @@ import {
 import { usePractice } from '../context/PracticeContext';
 import { SealGallery } from '../components/study/SealGallery';
 import { WeeklyReviewCard } from '../components/study/WeeklyReviewCard';
+import { AnnualHeatmapRadar } from '../components/study/AnnualHeatmapRadar';
+import { SpacedReviewBox } from '../components/study/SpacedReviewBox';
+import { FeynmanCheckLab } from '../components/study/FeynmanCheckLab';
+import { XuanPaperExporter } from '../components/study/XuanPaperExporter';
 import { TRADITION_MAP, TRADITIONS } from '../data/traditions';
 import { MASTER_MAP, MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS, CLASSIC_MAP } from '../data/classics';
@@ -39,7 +46,52 @@ const LOG_TYPE_LABEL: Record<PracticeSessionLog['type'], string> = {
   contemplation: '日常观照',
 };
 
+type StudySection = 'overview' | 'internalize' | 'archive';
+
+const STUDY_SECTIONS: Array<{
+  id: StudySection;
+  label: string;
+  subtitle: string;
+  accentVar: string;
+}> = [
+  {
+    id: 'overview',
+    label: '修学全景',
+    subtitle: '热力图 · 四脉雷达 · 周报 · 印章匣',
+    accentVar: '--accent-jade',
+  },
+  {
+    id: 'internalize',
+    label: '心法内化',
+    subtitle: 'SRS 间隔复习 · 费曼白话自测',
+    accentVar: '--accent-indigo',
+  },
+  {
+    id: 'archive',
+    label: '藏书与导图',
+    subtitle: '宣纸 PNG 导出 · 金句 · 批注 · 日志',
+    accentVar: '--accent-amber',
+  },
+];
+
+function parseStudySection(raw: string | null): StudySection {
+  if (raw === 'internalize' || raw === 'archive' || raw === 'overview') return raw;
+  return 'overview';
+}
+
 export const StudyPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSection = parseStudySection(searchParams.get('section'));
+
+  const handleSelectSection = (section: StudySection) => {
+    const next = new URLSearchParams(searchParams);
+    if (section === 'overview') {
+      next.delete('section');
+    } else {
+      next.set('section', section);
+    }
+    setSearchParams(next, { replace: true });
+  };
   const {
     completedMasters,
     completedClassics,
@@ -222,8 +274,72 @@ export const StudyPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 四脉进度 + 路径诊断 */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* V4.5 三分区书房切换导航 */}
+      <nav
+        aria-label="书房分区导航"
+        className="card-editorial grid grid-cols-1 gap-2 rounded-2xl p-2 sm:grid-cols-3"
+      >
+        {STUDY_SECTIONS.map((sec) => {
+          const isActive = activeSection === sec.id;
+          const Icon =
+            sec.id === 'overview'
+              ? LayoutGrid
+              : sec.id === 'internalize'
+                ? Brain
+                : ImageIcon;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => handleSelectSection(sec.id)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex items-start gap-3 rounded-xl px-4 py-3 text-left transition ${
+                isActive
+                  ? 'border shadow-sm'
+                  : 'border border-transparent hover:bg-[var(--bg-subtle)]'
+              }`}
+              style={
+                isActive
+                  ? {
+                      borderColor: `color-mix(in srgb, var(${sec.accentVar}) 45%, var(--border-color))`,
+                      backgroundColor: `color-mix(in srgb, var(${sec.accentVar}) 10%, var(--bg-surface))`,
+                    }
+                  : undefined
+              }
+            >
+              <span
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style={{
+                  backgroundColor: `color-mix(in srgb, var(${sec.accentVar}) ${isActive ? '18%' : '10%'}, transparent)`,
+                  color: `var(${sec.accentVar})`,
+                }}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div
+                  className="font-serif-editorial text-sm font-bold"
+                  style={{ color: isActive ? `var(${sec.accentVar})` : 'var(--text-primary)' }}
+                >
+                  {sec.label}
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                  {sec.subtitle}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* 分区一：修学全景 */}
+      {activeSection === 'overview' && (
+        <div className="animate-fade-up space-y-8">
+          {/* V4.5 修学年历热力图 + 四脉均衡雷达 */}
+          <AnnualHeatmapRadar />
+
+          {/* 四脉进度 + 路径诊断 */}
+          <div className="grid gap-6 lg:grid-cols-2">
         <section className="card-editorial space-y-4 rounded-3xl p-6">
           <h2 className="font-serif-editorial text-lg font-bold text-[var(--text-primary)]">
             四脉掌握进度
@@ -497,190 +613,207 @@ export const StudyPage: React.FC = () => {
           })}
         </div>
       </section>
-
-      {/* 最近实修日志 */}
-      <section className="card-editorial space-y-4 rounded-3xl p-6">
-        <div className="flex items-center justify-between">
-          <h2 className="font-serif-editorial text-lg font-bold text-[var(--text-primary)]">
-            最近实修日志（{practiceLogs.length}）
-          </h2>
-          <Link to="/practice" className="text-xs font-semibold text-[var(--accent-jade)] hover:underline">
-            前往静心工坊打卡 →
-          </Link>
         </div>
-        {practiceLogs.length === 0 ? (
-          <p className="py-4 text-center text-xs text-[var(--text-muted)]">
-            暂无打卡记录。完成一次呼吸引导或颂钵静坐后即可在此留痕。
-          </p>
-        ) : (
-          <div className="divide-y divide-[var(--border-color)]">
-            {practiceLogs.slice(0, 15).map((log) => (
-              <div key={log.id} className="flex items-center justify-between gap-3 py-3 text-xs">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                      {log.date}
-                    </span>
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      {LOG_TYPE_LABEL[log.type]}
-                    </span>
-                    <span className="text-[var(--accent-jade)]">{log.durationMinutes} 分钟</span>
-                  </div>
-                  {log.note && (
-                    <p className="truncate text-[var(--text-muted)]">{log.note}</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => deletePracticeLog(log.id)}
-                  className="shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-cinnabar)]"
-                  title="删除记录"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      )}
 
-      {/* 收藏法语与自定义经典 */}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <section className="card-editorial space-y-4 rounded-3xl p-6">
-          <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
-            <Quote className="h-4 w-4 text-[var(--accent-amber)]" /> 收藏金句（
-            {bookmarkedQuotes.length}）
-          </h2>
-          {bookmarkedQuotes.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)]">在宗师页原典摘录处点击书签即可收藏。</p>
-          ) : (
-            <div className="space-y-3">
-              {bookmarkedQuotes.map((q) => (
-                <div key={q.id} className="subtle-surface rounded-2xl p-3.5 text-xs">
-                  <p className="font-serif-editorial text-sm leading-relaxed text-[var(--text-primary)]">
-                    “{q.text}”
-                  </p>
-                  <div className="mt-2 flex items-center justify-between text-[var(--text-muted)]">
-                    <Link to={`/master/${q.masterId}`} className="hover:text-[var(--accent-jade)]">
-                      —— {q.masterName}《{q.source}》
-                    </Link>
+      {/* 分区二：心法内化 */}
+      {activeSection === 'internalize' && (
+        <div className="animate-fade-up space-y-8">
+          <SpacedReviewBox />
+          <FeynmanCheckLab />
+        </div>
+      )}
+
+      {/* 分区三：藏书与导图 */}
+      {activeSection === 'archive' && (
+        <div className="animate-fade-up space-y-8">
+          <XuanPaperExporter />
+
+          {/* 收藏法语与自定义经典 */}
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <section className="card-editorial space-y-4 rounded-3xl p-6">
+              <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
+                <Quote className="h-4 w-4 text-[var(--accent-amber)]" /> 收藏金句（
+                {bookmarkedQuotes.length}）
+              </h2>
+              {bookmarkedQuotes.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">在宗师页原典摘录处点击书签即可收藏。</p>
+              ) : (
+                <div className="space-y-3">
+                  {bookmarkedQuotes.map((q) => (
+                    <div key={q.id} className="subtle-surface rounded-2xl p-3.5 text-xs">
+                      <p className="font-serif-editorial text-sm leading-relaxed text-[var(--text-primary)]">
+                        “{q.text}”
+                      </p>
+                      <div className="mt-2 flex items-center justify-between text-[var(--text-muted)]">
+                        <Link to={`/master/${q.masterId}`} className="hover:text-[var(--accent-jade)]">
+                          —— {q.masterName}《{q.source}》
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => toggleQuoteBookmark(q)}
+                          className="hover:text-[var(--accent-cinnabar)]"
+                        >
+                          移除
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="card-editorial space-y-4 rounded-3xl p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
+                  <BookOpenText className="h-4 w-4 text-[var(--accent-amber)]" /> 自定义扩展经典（
+                  {customClassics.length}）
+                </h2>
+                <Link to="/reader" className="text-xs font-semibold text-[var(--accent-amber)] hover:underline">
+                  去扩展 →
+                </Link>
+              </div>
+              {customClassics.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  在「经典细读室」右上角点击「扩展经典片段」，可用 AI 或离线模板建立个人藏卷。
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {customClassics.map((c) => (
+                    <div
+                      key={c.id}
+                      className="subtle-surface flex items-center justify-between gap-2 rounded-2xl p-3 text-xs"
+                    >
+                      <Link to={`/reader/${c.id}`} className="min-w-0 flex-1">
+                        <div className="font-serif-editorial truncate text-sm font-bold text-[var(--text-primary)]">
+                          《{c.workTitle}》· {c.title}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          {TRADITION_MAP[c.traditionId]?.name} · {c.passages.length} 节
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCustomClassic(c.id)}
+                        className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--accent-cinnabar)]"
+                        title="删除"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* 个人宗师随笔与经典批注 */}
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <section className="card-editorial space-y-4 rounded-3xl p-6">
+              <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
+                <PenLine className="h-4 w-4 text-[var(--accent-jade)]" /> 宗师随笔（{masterNotes.length}）
+              </h2>
+              {masterNotes.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">在任意宗师详情页底部撰写的随笔会汇总于此。</p>
+              ) : (
+                <div className="space-y-3">
+                  {masterNotes.map(([mid, rec]) => {
+                    const m = MASTER_MAP[mid];
+                    return (
+                      <div key={mid} className="subtle-surface rounded-2xl p-3.5 text-xs">
+                        <Link
+                          to={`/master/${mid}`}
+                          className="font-serif-editorial text-sm font-bold text-[var(--text-primary)] hover:text-[var(--accent-jade)]"
+                        >
+                          {m ? `${m.name}（${m.title}）` : mid}
+                        </Link>
+                        <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]">
+                          {rec.text}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="card-editorial space-y-4 rounded-3xl p-6">
+              <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
+                <PenLine className="h-4 w-4 text-[var(--accent-indigo)]" /> 经典批注（{annotations.length}）
+              </h2>
+              {annotations.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">在经典细读室每段下方撰写的批注会汇总于此。</p>
+              ) : (
+                <div className="space-y-3">
+                  {annotations.map(([key, ann]) => {
+                    const [cid] = key.split('::');
+                    const ch = CLASSIC_MAP[cid];
+                    return (
+                      <div key={key} className="subtle-surface rounded-2xl p-3.5 text-xs">
+                        <Link
+                          to={`/reader/${cid}`}
+                          className="font-serif-editorial text-sm font-bold text-[var(--text-primary)] hover:text-[var(--accent-indigo)]"
+                        >
+                          {ch ? `《${ch.workTitle}》· ${ch.title}` : cid}
+                        </Link>
+                        <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]">
+                          {ann.text}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* 最近实修日志 */}
+          <section className="card-editorial space-y-4 rounded-3xl p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif-editorial text-lg font-bold text-[var(--text-primary)]">
+                最近实修日志（{practiceLogs.length}）
+              </h2>
+              <Link to="/practice" className="text-xs font-semibold text-[var(--accent-jade)] hover:underline">
+                前往静心工坊打卡 →
+              </Link>
+            </div>
+            {practiceLogs.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[var(--text-muted)]">
+                暂无打卡记录。完成一次呼吸引导或颂钵静坐后即可在此留痕。
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-color)]">
+                {practiceLogs.slice(0, 15).map((log) => (
+                  <div key={log.id} className="flex items-center justify-between gap-3 py-3 text-xs">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
+                          {log.date}
+                        </span>
+                        <span className="font-semibold text-[var(--text-primary)]">
+                          {LOG_TYPE_LABEL[log.type]}
+                        </span>
+                        <span className="text-[var(--accent-jade)]">{log.durationMinutes} 分钟</span>
+                      </div>
+                      {log.note && (
+                        <p className="truncate text-[var(--text-muted)]">{log.note}</p>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      onClick={() => toggleQuoteBookmark(q)}
-                      className="hover:text-[var(--accent-cinnabar)]"
+                      onClick={() => deletePracticeLog(log.id)}
+                      className="shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-cinnabar)]"
+                      title="删除记录"
                     >
-                      移除
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="card-editorial space-y-4 rounded-3xl p-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
-              <BookOpenText className="h-4 w-4 text-[var(--accent-amber)]" /> 自定义扩展经典（
-              {customClassics.length}）
-            </h2>
-            <Link to="/reader" className="text-xs font-semibold text-[var(--accent-amber)] hover:underline">
-              去扩展 →
-            </Link>
-          </div>
-          {customClassics.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)]">
-              在「经典细读室」右上角点击「扩展经典片段」，可用 AI 或离线模板建立个人藏卷。
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {customClassics.map((c) => (
-                <div
-                  key={c.id}
-                  className="subtle-surface flex items-center justify-between gap-2 rounded-2xl p-3 text-xs"
-                >
-                  <Link to={`/reader/${c.id}`} className="min-w-0 flex-1">
-                    <div className="font-serif-editorial truncate text-sm font-bold text-[var(--text-primary)]">
-                      《{c.workTitle}》· {c.title}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {TRADITION_MAP[c.traditionId]?.name} · {c.passages.length} 节
-                    </div>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCustomClassic(c.id)}
-                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--accent-cinnabar)]"
-                    title="删除"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* 个人宗师随笔与经典批注 */}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <section className="card-editorial space-y-4 rounded-3xl p-6">
-          <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
-            <PenLine className="h-4 w-4 text-[var(--accent-jade)]" /> 宗师随笔（{masterNotes.length}）
-          </h2>
-          {masterNotes.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)]">在任意宗师详情页底部撰写的随笔会汇总于此。</p>
-          ) : (
-            <div className="space-y-3">
-              {masterNotes.map(([mid, rec]) => {
-                const m = MASTER_MAP[mid];
-                return (
-                  <div key={mid} className="subtle-surface rounded-2xl p-3.5 text-xs">
-                    <Link
-                      to={`/master/${mid}`}
-                      className="font-serif-editorial text-sm font-bold text-[var(--text-primary)] hover:text-[var(--accent-jade)]"
-                    >
-                      {m ? `${m.name}（${m.title}）` : mid}
-                    </Link>
-                    <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]">
-                      {rec.text}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="card-editorial space-y-4 rounded-3xl p-6">
-          <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
-            <PenLine className="h-4 w-4 text-[var(--accent-indigo)]" /> 经典批注（{annotations.length}）
-          </h2>
-          {annotations.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)]">在经典细读室每段下方撰写的批注会汇总于此。</p>
-          ) : (
-            <div className="space-y-3">
-              {annotations.map(([key, ann]) => {
-                const [cid] = key.split('::');
-                const ch = CLASSIC_MAP[cid];
-                return (
-                  <div key={key} className="subtle-surface rounded-2xl p-3.5 text-xs">
-                    <Link
-                      to={`/reader/${cid}`}
-                      className="font-serif-editorial text-sm font-bold text-[var(--text-primary)] hover:text-[var(--accent-indigo)]"
-                    >
-                      {ch ? `《${ch.workTitle}》· ${ch.title}` : cid}
-                    </Link>
-                    <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]">
-                      {ann.text}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 };

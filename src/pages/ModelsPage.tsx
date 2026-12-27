@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Compass, GitBranch, Layers, Scan } from 'lucide-react';
+import { ArrowRight, Compass, GitBranch, Layers, Network, Scan } from 'lucide-react';
 import {
   FLAGSHIP_MODEL_LIST,
   FLAGSHIP_MODEL_META,
@@ -9,11 +9,12 @@ import {
 import { LineageNetworkDiagram } from '../components/diagrams/LineageNetworkDiagram';
 import { BodySystemsAnatomyDiagram } from '../components/diagrams/BodySystemsAnatomyDiagram';
 import { IchingDynamicsLab } from '../components/diagrams/IchingDynamicsLab';
+import { ConceptStarMap } from '../components/diagrams/ConceptStarMap';
 import { MASTERS } from '../data/masters';
 import { TRADITION_MAP } from '../data/traditions';
 import type { FlagshipModelId } from '../types/cultivation';
 
-type MuseumView = 'models' | 'lineage' | 'anatomy' | 'iching';
+type MuseumView = 'models' | 'lineage' | 'anatomy' | 'iching' | 'starmap';
 
 const MUSEUM_HALLS: {
   id: MuseumView;
@@ -50,13 +51,23 @@ const MUSEUM_HALLS: {
     accentVar: '--accent-cinnabar',
     icon: Compass,
   },
+  {
+    id: 'starmap',
+    title: '全站概念星图',
+    subtitle: '60 术语 × 24 宗师 × 16 经典 × 6 大模型关联漫游',
+    accentVar: '--accent-lotus',
+    icon: Network,
+  },
 ];
 
 export const ModelsPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const rawView = params.get('view');
   const activeView: MuseumView =
-    rawView === 'lineage' || rawView === 'anatomy' || rawView === 'iching'
+    rawView === 'lineage' ||
+    rawView === 'anatomy' ||
+    rawView === 'iching' ||
+    rawView === 'starmap'
       ? rawView
       : 'models';
 
@@ -86,15 +97,15 @@ export const ModelsPage: React.FC = () => {
           <Layers className="h-4 w-4" /> 互动图谱博物馆 · V2.0
         </div>
         <h1 className="font-serif-editorial text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-          东方生命科学四大互动图谱馆
+          东方生命科学五大互动图谱馆
         </h1>
         <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-          将古典心识结构、经络运行、良知秩序、历史法脉合流、现代神经解剖与易经处境动力学化作可点击探索的交互矢量模型，适配浅色宣纸与深色墨玉双主题。
+          将古典心识结构、经络运行、良知秩序、历史法脉合流、现代神经解剖、易经处境动力学与全站概念关联星图化作可点击探索的交互矢量模型，适配浅色宣纸与深色墨玉双主题。
         </p>
       </header>
 
-      {/* 四大图谱馆区切换 */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 五大图谱馆区切换 */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {MUSEUM_HALLS.map((hall) => {
           const Icon = hall.icon;
           const selected = activeView === hall.id;
@@ -260,6 +271,26 @@ export const ModelsPage: React.FC = () => {
         <div className="animate-fade-up">
           <IchingDynamicsLab />
         </div>
+      )}
+
+      {activeView === 'starmap' && (
+        <section
+          className="card-editorial animate-fade-up space-y-5 rounded-3xl p-6 sm:p-8"
+          style={{ borderTop: '4px solid var(--accent-lotus)' }}
+        >
+          <div className="max-w-3xl space-y-1 border-b border-[var(--border-color)] pb-4">
+            <h2 className="font-serif-editorial text-2xl font-bold text-[var(--text-primary)]">
+              全站概念星图与跨模块关联漫游
+            </h2>
+            <p className="text-xs font-medium text-[var(--accent-lotus)]">
+              60 术语 × 24 宗师 × 16 经典 × 6 大模型同心星轨辐射网络
+            </p>
+            <p className="pt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              动态索引全站真实数据，任意搜索或点选热门枢纽即可将其居中展开两层关联星轨；点击外环节点即可逐站漫游，打通术语、宗师、原典与旗舰图谱之间的隐秘脉络。
+            </p>
+          </div>
+          <ConceptStarMap />
+        </section>
       )}
     </div>
   );
