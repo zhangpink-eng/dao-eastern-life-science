@@ -11,15 +11,22 @@ import {
   Flame,
   PenLine,
   Quote,
+  Stethoscope,
   Trash2,
   Upload,
   Wind,
 } from 'lucide-react';
 import { usePractice } from '../context/PracticeContext';
+import { SealGallery } from '../components/study/SealGallery';
 import { TRADITION_MAP, TRADITIONS } from '../data/traditions';
 import { MASTER_MAP, MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS, CLASSIC_MAP } from '../data/classics';
 import { CULTIVATION_PROGRAMS } from '../data/programs';
+import {
+  DOSHA_PROFILES,
+  TCM_PROFILES,
+  type DoshaId,
+} from '../data/constitution';
 import type { ClassicChapter, PracticeSessionLog } from '../types/cultivation';
 
 const CUSTOM_CLASSICS_KEY = 'daoshu_custom_classics_v1';
@@ -43,6 +50,7 @@ export const StudyPage: React.FC = () => {
     totalMinutes,
     streakDays,
     pathDiagnosis,
+    constitutionResult,
     deletePracticeLog,
     toggleQuoteBookmark,
     exportPracticeData,
@@ -292,6 +300,123 @@ export const StudyPage: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {/* 红泥篆刻印章匣 */}
+      <SealGallery />
+
+      {/* 中医体质 × 阿育吠陀双自测结果卡 */}
+      <section className="card-editorial space-y-4 rounded-3xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
+            <Stethoscope className="h-4.5 w-4.5 text-[var(--accent-lotus)]" /> 中医体质 × 阿育吠陀双自测
+          </h2>
+          <Link
+            to="/resonance?tab=constitution"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-[var(--accent-lotus)] hover:underline"
+          >
+            {constitutionResult ? '查看详解 / 重测' : '前往自测'}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {constitutionResult ? (
+          <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
+            <div className="subtle-surface space-y-2.5 rounded-2xl p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-jade)]">
+                  中医主材质
+                </span>
+                <span className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  {TCM_PROFILES[constitutionResult.tcmPrimary]?.name ??
+                    constitutionResult.tcmPrimary}
+                </span>
+                {constitutionResult.tcmSecondary && (
+                  <span className="text-xs text-[var(--text-muted)]">
+                    兼夹：
+                    {TCM_PROFILES[constitutionResult.tcmSecondary]?.name ??
+                      constitutionResult.tcmSecondary}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {TCM_PROFILES[constitutionResult.tcmPrimary]?.tagline}
+              </p>
+              <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                饮食建议：{TCM_PROFILES[constitutionResult.tcmPrimary]?.dietTip}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Link
+                  to={`/practice?tab=breathing&pattern=${encodeURIComponent(
+                    TCM_PROFILES[constitutionResult.tcmPrimary]
+                      ?.recommendedPatternId ?? 'breath-5272-daoism',
+                  )}`}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-jade)] px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-92"
+                >
+                  <Wind className="h-3 w-3" /> 开启对应调息
+                </Link>
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  完成于{' '}
+                  {new Date(constitutionResult.completedAt).toLocaleDateString(
+                    'zh-CN',
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="subtle-surface space-y-3 rounded-2xl p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                  阿育吠陀三体液分布（Dosha）
+                </span>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-lotus)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-lotus)]">
+                  主导：
+                  {DOSHA_PROFILES[constitutionResult.doshaPrimary]?.name ??
+                    constitutionResult.doshaPrimary}
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {(['vata', 'pitta', 'kapha'] as DoshaId[]).map((doshaId) => {
+                  const profile = DOSHA_PROFILES[doshaId];
+                  const pct = constitutionResult.doshaScores[doshaId] ?? 0;
+                  return (
+                    <div key={doshaId} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-medium text-[var(--text-secondary)]">
+                          {profile.name}
+                        </span>
+                        <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--border-color)]">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: `var(${profile.accentVar})`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="subtle-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              尚未完成 10 题「中医体质 × 阿育吠陀三体液」双体系自测。完成后将自动解锁相应红泥印记，并生成专属调息与导引处方。
+            </p>
+            <Link
+              to="/resonance?tab=constitution"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent-lotus)] px-4 py-2 text-xs font-semibold text-white hover:opacity-92"
+            >
+              开始体质双自测 →
+            </Link>
+          </div>
+        )}
+      </section>
 
       {/* 7 日修习营进阶进度 */}
       <section className="card-editorial space-y-4 rounded-3xl p-6">

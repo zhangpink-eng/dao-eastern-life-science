@@ -9,6 +9,7 @@ import {
   GitBranch,
   Layers,
   MessageSquareQuote,
+  Music,
   Scan,
   Sparkles,
   Wind,
@@ -400,6 +401,78 @@ export const HomePage: React.FC = () => {
               <p className="mt-1 text-xs text-[var(--text-secondary)]">{m.subtitle}</p>
             </Link>
           ))}
+        </div>
+      </section>
+
+      {/* V2.5 雅集共振与修心实验快捷入口 */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-serif-editorial text-2xl font-bold text-[var(--text-primary)]">
+              雅集共振与修心实验
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              从声律导引到公案机锋与烦恼炼金，将东方智慧化作可听可参的感官体证
+            </p>
+          </div>
+          <Link
+            to="/resonance"
+            className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--accent-lotus)] hover:underline"
+          >
+            进入雅集共振 →
+          </Link>
+        </div>
+
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <Link
+            to="/resonance?tab=music"
+            className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-lotus)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-lotus)_14%,transparent)] text-[var(--accent-lotus)]">
+              <Music className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  五音疗疾 · 动功 · 体质 · 美学
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-lotus)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-lotus)]">
+                  V2.5 雅集
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                拨响宫商角徵羽五音与古琴梵呗，演练八段锦与拜日式，自测中医 × 阿育吠陀体质并解码禅意留白。
+              </p>
+              <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-lotus)] transition group-hover:translate-x-0.5">
+                聆听五音共振 <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </div>
+          </Link>
+
+          <Link
+            to="/resonance?tab=koan"
+            className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-cinnabar)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-cinnabar)_14%,transparent)] text-[var(--accent-cinnabar)]">
+              <MessageSquareQuote className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  公案剧场 · 烦恼炼金术
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-cinnabar)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-cinnabar)]">
+                  V2.5 修心
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                参究六则经典公案两轮机锋抉择，或借四脉转识步骤炼化焦虑、怒意与倦怠，完成后集齐十方朱砂印记。
+              </p>
+              <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-cinnabar)] transition group-hover:translate-x-0.5">
+                推门入公案场 <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </div>
+          </Link>
         </div>
       </section>
 

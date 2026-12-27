@@ -30,6 +30,9 @@ const GlossaryPage = lazy(() =>
 const DialoguePage = lazy(() =>
   import('./pages/DialoguePage').then((m) => ({ default: m.DialoguePage })),
 );
+const ResonancePage = lazy(() =>
+  import('./pages/ResonancePage').then((m) => ({ default: m.ResonancePage })),
+);
 const StudyPage = lazy(() => import('./pages/StudyPage').then((m) => ({ default: m.StudyPage })));
 
 const PageLoader: React.FC = () => (
@@ -50,7 +53,7 @@ const Footer: React.FC = () => (
         道枢 · DaoShu — 东方生命科学修行体系
       </div>
       <p>
-        佛 · 道 · 儒 · 瑜伽四大传统与现代生命科学互证 ｜ 实修道场 · 旗舰图谱 · 经典细读 · 四教对比 · 跨时空问道 · 个人书房
+        佛 · 道 · 儒 · 瑜伽四大传统与现代生命科学互证 ｜ 实修道场 · 旗舰图谱 · 经典细读 · 四教对比 · 跨时空问道 · 雅集共振 · 公案修心 · 个人书房
       </p>
       <p>纯前端离线可用 · Web Audio 颂钵与调息声景 · 支持 JSON 备份 / Markdown 笔记导出 · 按 ⌘K 随时检索</p>
     </div>
@@ -76,6 +79,7 @@ export const App: React.FC = () => {
                 <Route path="/reader/:id" element={<ReaderPage />} />
                 <Route path="/glossary" element={<GlossaryPage />} />
                 <Route path="/dialogue" element={<DialoguePage />} />
+                <Route path="/resonance" element={<ResonancePage />} />
                 <Route path="/study" element={<StudyPage />} />
                 <Route path="*" element={<HomePage />} />
               </Routes>

@@ -788,3 +788,290 @@ class SoundscapeEngine {
 }
 
 export const soundscapeEngine = new SoundscapeEngine();
+
+/* ============================================================================
+ * V2.5 五音疗疾与古琴 / 梵呗 / 颂钵合成播放引擎
+ * ========================================================================== */
+
+export type FiveToneStyle = 'guqin' | 'chant' | 'bowl';
+
+export interface FiveToneMelodyNote {
+  freq: number;
+  duration: number;
+  delay: number;
+  gain?: number;
+}
+
+const activeMelodyTimers: number[] = [];
+const activeFiveToneStops = new Set<() => void>();
+
+function playGuqinNote(freqHz: number, duration: number, gainScale: number): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const safeFreq = Math.max(55, Math.min(2000, freqHz));
+  const safeDur = Math.max(0.4, duration);
+  const amp = Math.max(0.01, Math.min(0.6, 0.3 * gainScale));
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(safeFreq * 4.4, now);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(220, safeFreq * 1.25), now + safeDur * 0.78);
+  filter.Q.setValueAtTime(1.15, now);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.linearRampToValueAtTime(amp, now + 0.022);
+  env.gain.exponentialRampToValueAtTime(amp * 0.42, now + Math.min(0.45, safeDur * 0.25));
+  env.gain.exponentialRampToValueAtTime(0.0005, now + safeDur);
+
+  // 基频（含丝弦轻按微滑音）
+  const fundamental = ctx.createOscillator();
+  fundamental.type = 'triangle';
+  fundamental.frequency.setValueAtTime(safeFreq * 0.992, now);
+  fundamental.frequency.exponentialRampToValueAtTime(safeFreq, now + 0.085);
+
+  // 八度泛音与五度温润共鸣
+  const harmonic2 = ctx.createOscillator();
+  harmonic2.type = 'sine';
+  harmonic2.frequency.setValueAtTime(safeFreq * 2, now);
+  const h2Gain = ctx.createGain();
+  h2Gain.gain.setValueAtTime(0.28, now);
+
+  const harmonic3 = ctx.createOscillator();
+  harmonic3.type = 'sine';
+  harmonic3.frequency.setValueAtTime(safeFreq * 3, now);
+  const h3Gain = ctx.createGain();
+  h3Gain.gain.setValueAtTime(0.08, now);
+
+  // 指甲轻触丝弦瞬态
+  const pluckOsc = ctx.createOscillator();
+  pluckOsc.type = 'sine';
+  pluckOsc.frequency.setValueAtTime(safeFreq * 3.8, now);
+  const pluckGain = ctx.createGain();
+  pluckGain.gain.setValueAtTime(amp * 0.22, now);
+  pluckGain.gain.exponentialRampToValueAtTime(0.0004, now + 0.04);
+
+  fundamental.connect(filter);
+  harmonic2.connect(h2Gain);
+  h2Gain.connect(filter);
+  harmonic3.connect(h3Gain);
+  h3Gain.connect(filter);
+  filter.connect(env);
+  env.connect(ctx.destination);
+
+  pluckOsc.connect(pluckGain);
+  pluckGain.connect(ctx.destination);
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    activeFiveToneStops.delete(cleanup);
+    safeStop(fundamental);
+    safeStop(harmonic2);
+    safeStop(harmonic3);
+    safeStop(pluckOsc);
+    safeDisconnect(fundamental);
+    safeDisconnect(harmonic2);
+    safeDisconnect(harmonic3);
+    safeDisconnect(pluckOsc);
+    safeDisconnect(h2Gain);
+    safeDisconnect(h3Gain);
+    safeDisconnect(pluckGain);
+    safeDisconnect(filter);
+    safeDisconnect(env);
+  };
+
+  activeFiveToneStops.add(cleanup);
+  fundamental.onended = cleanup;
+
+  fundamental.start(now);
+  harmonic2.start(now);
+  harmonic3.start(now);
+  pluckOsc.start(now);
+
+  fundamental.stop(now + safeDur + 0.06);
+  harmonic2.stop(now + safeDur + 0.06);
+  harmonic3.stop(now + safeDur * 0.7 + 0.06);
+  pluckOsc.stop(now + 0.06);
+}
+
+function playChantNote(freqHz: number, duration: number, gainScale: number): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const safeFreq = Math.max(55, Math.min(1200, freqHz));
+  const safeDur = Math.max(0.8, duration);
+  const amp = Math.max(0.01, Math.min(0.45, 0.24 * gainScale));
+  const attack = Math.min(0.45, safeDur * 0.24);
+  const release = Math.min(0.9, safeDur * 0.36);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.max(380, safeFreq * 3.1), now);
+  filter.Q.setValueAtTime(1.8, now);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.linearRampToValueAtTime(amp, now + attack);
+  env.gain.setValueAtTime(amp * 0.92, Math.max(now + attack, now + safeDur - release));
+  env.gain.exponentialRampToValueAtTime(0.0005, now + safeDur);
+
+  // 低八度喉音共鸣 + 基频暖和声 + 纯五度泛音
+  const subOsc = ctx.createOscillator();
+  subOsc.type = 'sine';
+  subOsc.frequency.setValueAtTime(safeFreq * 0.5, now);
+  const subGain = ctx.createGain();
+  subGain.gain.setValueAtTime(0.42, now);
+
+  const mainOsc = ctx.createOscillator();
+  mainOsc.type = 'triangle';
+  mainOsc.frequency.setValueAtTime(safeFreq, now);
+  const mainGain = ctx.createGain();
+  mainGain.gain.setValueAtTime(0.46, now);
+
+  const fifthOsc = ctx.createOscillator();
+  fifthOsc.type = 'sine';
+  fifthOsc.frequency.setValueAtTime(safeFreq * 1.498, now);
+  const fifthGain = ctx.createGain();
+  fifthGain.gain.setValueAtTime(0.16, now);
+
+  // 轻微呼吸起伏
+  const lfo = ctx.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.setValueAtTime(4.2, now);
+  const lfoDepth = ctx.createGain();
+  lfoDepth.gain.setValueAtTime(safeFreq * 0.004, now);
+  lfo.connect(lfoDepth);
+  lfoDepth.connect(mainOsc.frequency);
+
+  subOsc.connect(subGain);
+  mainOsc.connect(mainGain);
+  fifthOsc.connect(fifthGain);
+  subGain.connect(filter);
+  mainGain.connect(filter);
+  fifthGain.connect(filter);
+  filter.connect(env);
+  env.connect(ctx.destination);
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    activeFiveToneStops.delete(cleanup);
+    safeStop(subOsc);
+    safeStop(mainOsc);
+    safeStop(fifthOsc);
+    safeStop(lfo);
+    safeDisconnect(subOsc);
+    safeDisconnect(mainOsc);
+    safeDisconnect(fifthOsc);
+    safeDisconnect(lfo);
+    safeDisconnect(lfoDepth);
+    safeDisconnect(subGain);
+    safeDisconnect(mainGain);
+    safeDisconnect(fifthGain);
+    safeDisconnect(filter);
+    safeDisconnect(env);
+  };
+
+  activeFiveToneStops.add(cleanup);
+  mainOsc.onended = cleanup;
+
+  subOsc.start(now);
+  mainOsc.start(now);
+  fifthOsc.start(now);
+  lfo.start(now);
+
+  subOsc.stop(now + safeDur + 0.08);
+  mainOsc.stop(now + safeDur + 0.08);
+  fifthOsc.stop(now + safeDur + 0.08);
+  lfo.stop(now + safeDur + 0.08);
+}
+
+function playFiveToneNoteScaled(
+  freqHz: number,
+  style: FiveToneStyle,
+  duration: number,
+  gainScale = 1,
+): void {
+  if (style === 'bowl') {
+    playSingingBowl({
+      pitch: freqHz,
+      duration,
+      volume: Math.max(0.05, Math.min(0.45, 0.28 * gainScale)),
+    });
+    return;
+  }
+  if (style === 'chant') {
+    playChantNote(freqHz, duration, gainScale);
+    return;
+  }
+  playGuqinNote(freqHz, duration, gainScale);
+}
+
+/**
+ * 播放五音单音：
+ * - `guqin`：模拟古琴丝弦拨动与泛音温暖衰减
+ * - `chant`：模拟低沉梵呗和声共鸣长音
+ * - `bowl`：复用西藏颂钵泛音余韵
+ */
+export function playFiveToneNote(
+  freqHz: number,
+  style: FiveToneStyle = 'guqin',
+  duration?: number,
+): void {
+  const defaultDur = style === 'chant' ? 3.8 : style === 'bowl' ? 4.2 : 3.2;
+  playFiveToneNoteScaled(freqHz, style, duration ?? defaultDur, 1);
+}
+
+/**
+ * 停止当前正在播放或排队等待触发的五音乐段。
+ */
+export function stopFiveToneMelody(): void {
+  while (activeMelodyTimers.length > 0) {
+    const id = activeMelodyTimers.pop();
+    if (id !== undefined) {
+      window.clearTimeout(id);
+    }
+  }
+  const stops = Array.from(activeFiveToneStops);
+  stops.forEach((fn) => fn());
+}
+
+/**
+ * 播放五音疗愈短乐段（支持中途停止与完成回调）。
+ */
+export function playFiveToneMelody(
+  notes: Array<{ freq: number; duration: number; delay: number; gain?: number }>,
+  style: FiveToneStyle,
+  onComplete?: () => void,
+): void {
+  stopFiveToneMelody();
+  if (!notes.length) {
+    onComplete?.();
+    return;
+  }
+
+  let maxEndMs = 0;
+  notes.forEach((note) => {
+    const delayMs = Math.max(0, Math.round(note.delay * 1000));
+    const endMs = delayMs + Math.max(200, Math.round(note.duration * 1000));
+    if (endMs > maxEndMs) maxEndMs = endMs;
+
+    const timerId = window.setTimeout(() => {
+      playFiveToneNoteScaled(note.freq, style, note.duration, note.gain ?? 0.92);
+    }, delayMs);
+    activeMelodyTimers.push(timerId);
+  });
+
+  if (onComplete) {
+    const doneTimer = window.setTimeout(() => {
+      onComplete();
+    }, maxEndMs + 120);
+    activeMelodyTimers.push(doneTimer);
+  }
+}

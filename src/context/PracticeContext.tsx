@@ -11,6 +11,7 @@ import type {
   ReadingAnnotation,
   TraditionId,
 } from '../types/cultivation';
+import type { ConstitutionResult } from '../data/constitution';
 
 export interface PracticeState {
   completedMasters: string[];
@@ -24,6 +25,10 @@ export interface PracticeState {
   practiceLogs: PracticeSessionLog[];
   solvedScenarios: string[];
   pathDiagnosis: PathDiagnosisResult | null;
+  completedKoans: string[];
+  completedAlchemy: string[];
+  constitutionResult: ConstitutionResult | null;
+  exploredResonanceAudio: boolean;
   theme: 'light' | 'dark';
 }
 
@@ -58,6 +63,11 @@ export interface PracticeContextValue extends PracticeState {
   markScenarioSolved: (scenarioId: string) => void;
   savePathDiagnosis: (result: PathDiagnosisResult) => void;
   clearPathDiagnosis: () => void;
+  markKoanCompleted: (koanId: string) => void;
+  markAlchemyCompleted: (alchemyId: string) => void;
+  saveConstitutionResult: (res: ConstitutionResult) => void;
+  clearConstitutionResult: () => void;
+  markResonanceAudioExplored: () => void;
   toggleTheme: () => void;
   exportPracticeData: () => string;
   importPracticeData: (raw: string) => ImportResult;
@@ -83,6 +93,10 @@ const DEFAULT_STATE: PracticeState = {
   practiceLogs: [],
   solvedScenarios: [],
   pathDiagnosis: null,
+  completedKoans: [],
+  completedAlchemy: [],
+  constitutionResult: null,
+  exploredResonanceAudio: false,
   theme: 'light',
 };
 
@@ -138,6 +152,16 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           parsed.pathDiagnosis && typeof parsed.pathDiagnosis === 'object'
             ? parsed.pathDiagnosis
             : null,
+        completedKoans: Array.isArray(parsed.completedKoans) ? parsed.completedKoans : [],
+        completedAlchemy: Array.isArray(parsed.completedAlchemy) ? parsed.completedAlchemy : [],
+        constitutionResult:
+          parsed.constitutionResult &&
+          typeof parsed.constitutionResult === 'object' &&
+          typeof (parsed.constitutionResult as ConstitutionResult).tcmPrimary === 'string' &&
+          typeof (parsed.constitutionResult as ConstitutionResult).doshaPrimary === 'string'
+            ? (parsed.constitutionResult as ConstitutionResult)
+            : null,
+        exploredResonanceAudio: Boolean(parsed.exploredResonanceAudio),
         theme: savedTheme === 'dark' ? 'dark' : 'light',
       };
     } catch {
@@ -295,6 +319,42 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   }, []);
 
+  const markKoanCompleted = useCallback((koanId: string) => {
+    setState((s) => ({
+      ...s,
+      completedKoans: s.completedKoans.includes(koanId)
+        ? s.completedKoans
+        : [...s.completedKoans, koanId],
+    }));
+  }, []);
+
+  const markAlchemyCompleted = useCallback((alchemyId: string) => {
+    setState((s) => ({
+      ...s,
+      completedAlchemy: s.completedAlchemy.includes(alchemyId)
+        ? s.completedAlchemy
+        : [...s.completedAlchemy, alchemyId],
+    }));
+  }, []);
+
+  const saveConstitutionResult = useCallback((res: ConstitutionResult) => {
+    setState((s) => ({
+      ...s,
+      constitutionResult: res,
+    }));
+  }, []);
+
+  const clearConstitutionResult = useCallback(() => {
+    setState((s) => ({
+      ...s,
+      constitutionResult: null,
+    }));
+  }, []);
+
+  const markResonanceAudioExplored = useCallback(() => {
+    setState((s) => (s.exploredResonanceAudio ? s : { ...s, exploredResonanceAudio: true }));
+  }, []);
+
   const toggleTheme = useCallback(() => {
     setState((s) => ({
       ...s,
@@ -313,7 +373,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return JSON.stringify(
       {
         app: 'daoshu-eastern-cultivation',
-        version: '2.0',
+        version: '2.5',
         exportedAt: new Date().toISOString(),
         data: state,
       },
@@ -335,6 +395,8 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         !Array.isArray(payload.completedProgramDays) &&
         !Array.isArray(payload.practiceLogs) &&
         !Array.isArray(payload.bookmarkedTerms) &&
+        !Array.isArray(payload.completedKoans) &&
+        !Array.isArray(payload.completedAlchemy) &&
         typeof payload.notes !== 'object'
       ) {
         return { ok: false, message: '备份文件格式无效：未找到有效的道枢修学数据字段。' };
@@ -408,6 +470,15 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ? (payload.pathDiagnosis as PathDiagnosisResult)
           : null;
 
+      const safeConstitution =
+        payload.constitutionResult &&
+        typeof payload.constitutionResult === 'object' &&
+        typeof (payload.constitutionResult as ConstitutionResult).tcmPrimary === 'string' &&
+        typeof (payload.constitutionResult as ConstitutionResult).doshaPrimary === 'string' &&
+        typeof (payload.constitutionResult as ConstitutionResult).doshaScores === 'object'
+          ? (payload.constitutionResult as ConstitutionResult)
+          : null;
+
       const nextState: PracticeState = {
         completedMasters: safeStringArr(payload.completedMasters),
         completedClassics: safeStringArr(payload.completedClassics),
@@ -420,13 +491,17 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         practiceLogs: safeLogs,
         solvedScenarios: safeStringArr(payload.solvedScenarios),
         pathDiagnosis: safeDiagnosis,
+        completedKoans: safeStringArr(payload.completedKoans),
+        completedAlchemy: safeStringArr(payload.completedAlchemy),
+        constitutionResult: safeConstitution,
+        exploredResonanceAudio: Boolean(payload.exploredResonanceAudio),
         theme: payload.theme === 'dark' ? 'dark' : 'light',
       };
 
       setState(nextState);
       return {
         ok: true,
-        message: `已恢复：${nextState.completedMasters.length} 位已修宗师、${nextState.completedClassics.length} 篇经典、${nextState.completedProgramDays.length} 个微课打卡日、${nextState.practiceLogs.length} 条实修打卡、${Object.keys(nextState.notes).length} 篇随笔。`,
+        message: `已恢复：${nextState.completedMasters.length} 位已修宗师、${nextState.completedClassics.length} 篇经典、${nextState.completedProgramDays.length} 个微课打卡日、${nextState.practiceLogs.length} 条实修打卡、${nextState.completedKoans.length} 场已参公案、${nextState.completedAlchemy.length} 项烦恼炼金、${Object.keys(nextState.notes).length} 篇随笔。`,
       };
     } catch {
       return { ok: false, message: 'JSON 解析失败，请确认选择的是正确的道枢备份文件。' };
@@ -438,7 +513,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       '# 道枢 · 东方生命科学修行笔记',
       '',
       `> 导出时间：${new Date().toLocaleString('zh-CN')}`,
-      `> 修学进度：已修 ${state.completedMasters.length} 位宗师 ｜ 精读 ${state.completedClassics.length} 篇经典 ｜ 7 日微课完课 ${state.completedProgramDays.length} 天 ｜ 累计实修 ${totalMinutes} 分钟（${state.practiceLogs.length} 次打卡）`,
+      `> 修学进度：已修 ${state.completedMasters.length} 位宗师 ｜ 精读 ${state.completedClassics.length} 篇经典 ｜ 7 日微课完课 ${state.completedProgramDays.length} 天 ｜ 参究公案 ${state.completedKoans.length} 场 ｜ 烦恼炼金 ${state.completedAlchemy.length} 项 ｜ 累计实修 ${totalMinutes} 分钟（${state.practiceLogs.length} 次打卡）`,
       '',
       '---',
       '',
@@ -541,6 +616,20 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
     }
 
+    lines.push('', '## 八、雅集共振与心境实验（V2.5）', '');
+    lines.push(`- 已参公案：${state.completedKoans.length} 场`);
+    lines.push(`- 烦恼炼金术完成：${state.completedAlchemy.length} 项`);
+    lines.push(`- 五音共鸣探索：${state.exploredResonanceAudio ? '已聆听' : '尚未探索'}`);
+    if (state.constitutionResult) {
+      lines.push(
+        `- 体质双自测：中医主质 \`${state.constitutionResult.tcmPrimary}\`${
+          state.constitutionResult.tcmSecondary
+            ? `（辅质 \`${state.constitutionResult.tcmSecondary}\`）`
+            : ''
+        } ｜ 阿育吠陀主导 \`${state.constitutionResult.doshaPrimary}\`（Vata ${state.constitutionResult.doshaScores.vata ?? 0}% / Pitta ${state.constitutionResult.doshaScores.pitta ?? 0}% / Kapha ${state.constitutionResult.doshaScores.kapha ?? 0}%）`,
+      );
+    }
+
     return lines.join('\n') + '\n';
   }, [state, totalMinutes]);
 
@@ -563,6 +652,11 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         markScenarioSolved,
         savePathDiagnosis,
         clearPathDiagnosis,
+        markKoanCompleted,
+        markAlchemyCompleted,
+        saveConstitutionResult,
+        clearConstitutionResult,
+        markResonanceAudioExplored,
         toggleTheme,
         exportPracticeData,
         importPracticeData,

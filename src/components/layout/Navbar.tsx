@@ -11,6 +11,7 @@ import {
   MessageSquareQuote,
   Moon,
   Search,
+  Sparkles,
   Sun,
   Wind,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { to: '/reader', label: '细读', icon: BookOpenText, end: false },
   { to: '/compare', label: '对比', icon: GitCompareArrows, end: false },
   { to: '/dialogue', label: '问道', icon: MessageSquareQuote, end: false },
+  { to: '/resonance', label: '雅集', icon: Sparkles, end: false },
   { to: '/glossary', label: '词典', icon: BookText, end: false },
   { to: '/study', label: '书房', icon: BookMarked, end: false },
 ] as const;
@@ -45,7 +47,7 @@ export const Navbar: React.FC = () => {
     bookmarkedMasters.length + bookmarkedTerms.length + bookmarkedQuotes.length;
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition ${
+    `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition xl:gap-1.5 xl:px-2.5 xl:text-[13px] ${
       isActive
         ? 'bg-[color-mix(in_srgb,var(--accent-jade)_13%,transparent)] text-[var(--accent-jade)]'
         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
@@ -66,10 +68,10 @@ export const Navbar: React.FC = () => {
             道
           </span>
           <div className="leading-tight">
-            <div className="font-serif-editorial text-base font-bold tracking-wide text-[var(--text-primary)]">
-              道枢 · 明心见性
+            <div className="font-serif-editorial whitespace-nowrap text-base font-bold tracking-wide text-[var(--text-primary)]">
+              道枢<span className="hidden xl:inline"> · 明心见性</span>
             </div>
-            <div className="text-[10px] tracking-[0.14em] text-[var(--text-muted)] uppercase">
+            <div className="whitespace-nowrap text-[10px] tracking-[0.12em] text-[var(--text-muted)] uppercase">
               DaoShu · 东方生命科学
             </div>
           </div>
