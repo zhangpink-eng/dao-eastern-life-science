@@ -388,3 +388,228 @@ export function buildRoundtableTurnPrompt(
 
   return [system, { role: 'user', content: transcript }];
 }
+
+export interface WeeklyReviewReflectionItem {
+  source: '随笔' | '批注' | '打卡感悟';
+  label: string;
+  excerpt: string;
+}
+
+export interface WeeklyReviewSnapshot {
+  generatedDate: string;
+  recent7DaysLogs: number;
+  recent7DaysMinutes: number;
+  recent7DaysTypes: Record<string, number>;
+  totalLogs: number;
+  totalMinutes: number;
+  streakDays: number;
+  completedMastersCount: number;
+  totalMastersCount: number;
+  completedClassicsCount: number;
+  totalClassicsCount: number;
+  completedProgramDaysCount: number;
+  totalProgramDaysCount: number;
+  pathDiagnosisSummary: string | null;
+  primaryTraditionId?: string | null;
+  constitutionSummary: string | null;
+  tcmPrimaryName?: string | null;
+  doshaPrimaryName?: string | null;
+  recommendedPatternName?: string | null;
+  completedKoansCount: number;
+  completedAlchemyCount: number;
+  unlockedSealsCount: number;
+  totalSealsCount: number;
+  bookmarkedQuotesCount: number;
+  recentReflections: WeeklyReviewReflectionItem[];
+}
+
+function formatTypeBreakdown(types: Record<string, number>): string {
+  const entries = Object.entries(types).filter(([, count]) => count > 0);
+  if (entries.length === 0) return '近 7 天暂无打卡分布';
+  return entries.map(([label, count]) => `${label} ${count} 次`).join('、');
+}
+
+export function buildWeeklyReviewPrompt(snapshot: WeeklyReviewSnapshot): ChatMessage[] {
+  const reflectionsBlock =
+    snapshot.recentReflections.length > 0
+      ? snapshot.recentReflections
+          .map((item, idx) => `${idx + 1}. 【${item.source} · ${item.label}】${item.excerpt}`)
+          .join('\n')
+      : '（近期暂未记录随笔、批注或打卡感悟）';
+
+  const system: ChatMessage = {
+    role: 'system',
+    content: `你是「道枢」东方生命科学修行体系的私人修学顾问，精通佛、道、儒、瑜伽四脉实修与现代神经科学（自主神经调节、迷走神经张力、默认模式网络、内感受觉察）。
+
+请根据用户的真实修学快照，撰写一份温润、务实、不玄虚、有数据温度的个人阶段修学周报（简体中文，约 450–650 字）。
+
+严格使用以下 4 个 Markdown 二级标题（不要增删或改名）：
+## 本周实修画像
+## 身心节奏洞察
+## 可微调之处
+## 下周 3 个 5 分钟微实修建议
+
+写作守则：
+1. 必须引用快照中的真实数字、体质/路径或最近感悟（若有），切忌泛泛而谈；
+2. 零记录或低频打卡时保持接纳与鼓励，不施加内疚感；
+3. 将古典心法与现代身心调节机制自然互证，不替代医疗诊断；
+4. 「下周 3 个 5 分钟微实修建议」须使用有序列表（1. / 2. / 3.），每条明确场景、时长与呼吸/观心动作。`,
+  };
+
+  const user: ChatMessage = {
+    role: 'user',
+    content: `请基于以下截至 ${snapshot.generatedDate} 的修学数据生成我的私人修学周报：
+
+- 近 7 天实修：${snapshot.recent7DaysLogs} 次打卡，共 ${snapshot.recent7DaysMinutes} 分钟（构成：${formatTypeBreakdown(snapshot.recent7DaysTypes)}）
+- 累计实修：${snapshot.totalLogs} 次，共 ${snapshot.totalMinutes} 分钟，当前连续打卡 ${snapshot.streakDays} 天
+- 典籍与宗师进度：已修宗师 ${snapshot.completedMastersCount} / ${snapshot.totalMastersCount} 位，精读经典 ${snapshot.completedClassicsCount} / ${snapshot.totalClassicsCount} 部，收藏金句 ${snapshot.bookmarkedQuotesCount} 条
+- 7 日修习营完课：${snapshot.completedProgramDaysCount} / ${snapshot.totalProgramDaysCount} 天
+- 雅集与印章：已参公案 ${snapshot.completedKoansCount} 场，烦恼炼金 ${snapshot.completedAlchemyCount} 项，已解锁印章 ${snapshot.unlockedSealsCount} / ${snapshot.totalSealsCount} 方
+- 修学路径诊断：${snapshot.pathDiagnosisSummary ?? '尚未完成'}
+- 体质双自测：${snapshot.constitutionSummary ?? '尚未完成'}${snapshot.recommendedPatternName ? `（建议调息：${snapshot.recommendedPatternName}）` : ''}
+
+最近 3 条随笔 / 批注 / 打卡感悟：
+${reflectionsBlock}`,
+  };
+
+  return [system, user];
+}
+
+export function generateOfflineWeeklyReview(snapshot: WeeklyReviewSnapshot): string {
+  const typeEntries = Object.entries(snapshot.recent7DaysTypes).filter(([, c]) => c > 0);
+  const dominantType =
+    typeEntries.length > 0
+      ? typeEntries.sort((a, b) => b[1] - a[1])[0][0]
+      : null;
+
+  const avgMinutes =
+    snapshot.recent7DaysLogs > 0
+      ? Math.round(snapshot.recent7DaysMinutes / snapshot.recent7DaysLogs)
+      : 0;
+
+  const readingTotal = snapshot.completedMastersCount + snapshot.completedClassicsCount;
+
+  // 一、本周实修画像
+  let portraitTone: string;
+  if (snapshot.recent7DaysLogs === 0 && snapshot.totalLogs === 0) {
+    portraitTone =
+      '你刚开启道枢修学档案，正处于蓄势起步阶段。无需急于求成，只要从一次 3 分钟的慢呼气或一段经典细读开始，身心便已踏上返观之路。';
+  } else if (snapshot.recent7DaysLogs === 0) {
+    portraitTone = `近 7 天你留出了喘息与留白，虽然没有新增打卡，但过往已沉淀 **${snapshot.totalMinutes} 分钟**实修底气与 **${snapshot.completedClassicsCount} 部**经典研习。修行的要诀在于“断而能续”，而非追求完美曲线。`;
+  } else if (snapshot.streakDays >= 5) {
+    portraitTone = `本周你的修学节律稳如磐石：近 7 天完成 **${snapshot.recent7DaysLogs} 次**打卡、累计 **${snapshot.recent7DaysMinutes} 分钟**（平均每次 ${avgMinutes} 分钟），连续打卡已达 **${snapshot.streakDays} 天**，神经系统的稳态锚点正在成形。`;
+  } else {
+    portraitTone = `本周你完成了 **${snapshot.recent7DaysLogs} 次**实修打卡，累计 **${snapshot.recent7DaysMinutes} 分钟**（构成：${formatTypeBreakdown(snapshot.recent7DaysTypes)}）。在忙碌日常里仍能为自己切出这段觉察时间，本身就是一次清晰的自我照护。`;
+  }
+
+  const profileBullets = [
+    `- **修学广度**：已修宗师 **${snapshot.completedMastersCount} / ${snapshot.totalMastersCount}** 位，精读经典 **${snapshot.completedClassicsCount} / ${snapshot.totalClassicsCount}** 部，7 日营完课 **${snapshot.completedProgramDaysCount} / ${snapshot.totalProgramDaysCount}** 天。`,
+    `- **共振与印记**：已参公案 **${snapshot.completedKoansCount}** 场、烦恼炼金 **${snapshot.completedAlchemyCount}** 项、收藏法语 **${snapshot.bookmarkedQuotesCount}** 条、钤印 **${snapshot.unlockedSealsCount} / ${snapshot.totalSealsCount}** 方。`,
+  ];
+
+  // 二、身心节奏洞察
+  const insightLines: string[] = [];
+  if (dominantType === '呼吸调息') {
+    insightLines.push(
+      '本周以「呼吸调息」为主导，说明你正在直接借由呼吸节律下调交感神经兴奋度；延长呼气可温和激活迷走神经“安全刹车”，让情绪波动更快回落。',
+    );
+  } else if (dominantType === '静坐止观') {
+    insightLines.push(
+      '本周重心落在「静坐止观」，这有助于降低默认模式网络（DMN）的过度反刍。你越能看见念头的来去而不急着跟跑，内心越容易恢复澄明与弹性。',
+    );
+  } else if (dominantType === '经典细读') {
+    insightLines.push(
+      '本周你偏好「经典细读」，以理入心能够有效减少焦虑的模糊感。把古典语汇翻译成现代生活结构，正是儒释道瑜“闻思修”的第一步。',
+    );
+  } else if (dominantType === '日常观照') {
+    insightLines.push(
+      '本周以「日常观照」为主，把道场搬进通勤、会议与相处之中，体现了王阳明“事上磨练”与禅宗“平常心是道”的落地方针。',
+    );
+  } else if (readingTotal > 0) {
+    insightLines.push(
+      `目前你已研习 **${snapshot.completedMastersCount}** 位宗师与 **${snapshot.completedClassicsCount}** 部经典，认知地图已颇具雏形，下一步非常适合借由身体呼吸把“知道”转化为“体证”。`,
+    );
+  } else {
+    insightLines.push(
+      '从神经科学视角看，初学阶段最省力的入口不是长时硬坐，而是“短频低阻”的呼吸与身体扫描：只要每天给神经系统一次确认“此刻安全”的信号，专注力就会自然回流。',
+    );
+  }
+
+  if (snapshot.pathDiagnosisSummary) {
+    insightLines.push(`- **路径诊断映照**：${snapshot.pathDiagnosisSummary}。`);
+  }
+  if (snapshot.constitutionSummary) {
+    insightLines.push(
+      `- **体质节律映照**：${snapshot.constitutionSummary}${snapshot.recommendedPatternName ? `；当前优先推荐配合「${snapshot.recommendedPatternName}」调理身心节律。` : '。'}`,
+    );
+  }
+  if (snapshot.recentReflections.length > 0) {
+    const latest = snapshot.recentReflections[0];
+    insightLines.push(
+      `> 近期留痕摘记（${latest.source} · ${latest.label}）：“${latest.excerpt}”`,
+    );
+  }
+
+  // 三、可微调之处
+  const tweaks: string[] = [];
+  if (snapshot.recent7DaysLogs === 0) {
+    tweaks.push('**降低启动门槛**：把“坐够 20 分钟”改成“只坐 3 分钟或慢呼 6 口气”，消除拖延阻力。');
+  } else if (snapshot.recent7DaysLogs > 0 && readingTotal > snapshot.recent7DaysLogs * 2) {
+    tweaks.push('**闻思与实修均衡**：理解与阅读推进很快，建议每精读一段经典，立刻配套 3 分钟身体静观，避免停留在概念层。');
+  } else if (snapshot.recent7DaysLogs >= 3 && snapshot.recentReflections.length === 0) {
+    tweaks.push('**补上一句收功微记**：每次打卡后写下 15 字的体感变化（如肩颈松紧、胸口温度），内感受（Interoception）觉察会提升得更快。');
+  } else {
+    tweaks.push('**保持张弛有度**：不必每天加码时长，保持固定时段锚点（如晨起饮水后或睡前合眼时）比偶尔长时间突击更能重塑习惯回路。');
+  }
+
+  if (!snapshot.pathDiagnosisSummary) {
+    tweaks.push('**明确起步主脉**：有空可完成 8 题修学路径诊断，帮助在四脉 16 部经典中优先锁定最契合当下的切入口。');
+  }
+  if (!snapshot.constitutionSummary) {
+    tweaks.push('**补充体质底盘**：完成中医体质 × 阿育吠陀双自测，可让呼吸节奏与日常调养更加因人而异。');
+  } else if (snapshot.completedAlchemyCount === 0 && snapshot.completedKoansCount === 0) {
+    tweaks.push('**增加情境化演练**：尝试在雅集共振中参究 1 场公案或完成 1 次烦恼炼金术，把平静延伸进真实人际与情绪摩擦里。');
+  } else {
+    tweaks.push('**善用双栏对照与跟读**：重温已读经典时可切换双栏对照或开启慢诵跟读，用听觉节拍带动呼吸沉降。');
+  }
+
+  // 四、下周 3 个 5 分钟微实修建议
+  const breathAdvice = snapshot.recommendedPatternName
+    ? `午后易倦或思绪紧绷时，打开实修道场运行「${snapshot.recommendedPatternName}」5 分钟，重点体会呼气末端的自然放松。`
+    : '午后或下班切换场景时，练习 **5 分钟慢呼气调息**（吸 4 秒、呼 6 秒，共约 30 轮），帮自主神经从警觉态切换回修复态。';
+
+  const studyAdvice =
+    snapshot.primaryTraditionId === 'confucianism'
+      ? '睡前选 1 段《中庸》或《孟子》开启「双栏对照」，不贪多，只问自己：“今天哪一个瞬间我守住了内心的中节？”并写下一句批注。'
+      : snapshot.primaryTraditionId === 'daoism'
+        ? '晨起或傍晚打开《清静经》或《道德经》1 段，开启「0.9x 舒缓朗诵 + 句间木鱼轻敲」，闭目听诵 5 分钟，顺势放松眉心与双肩。'
+        : snapshot.primaryTraditionId === 'yoga'
+          ? '傍晚坐姿伸直脊柱，先做 2 分钟鼻孔轻柔长呼，再细读 1 段《瑜伽经》或《薄伽梵歌》，练习在行动中“不执果报”的平稳心态。'
+          : '打开「经典细读室」挑选 1 部未读经典（如《心经》《金刚经》或《法句经》），花 5 分钟完成 1 段双栏对照与小检验，用理性观照拆解惯性念头。';
+
+  const lifeAdvice =
+    snapshot.completedProgramDaysCount < snapshot.totalProgramDaysCount
+      ? '从 7 日修习营推进 1 个微课任务，并在当天遇到一次轻微烦躁时，用“色—受—想—行—识”或“停—呼—观”做 30 秒当场暂停。'
+      : '在雅集共振中挑选 1 个日常情绪议题做 5 分钟烦恼炼金术复盘，并在睡前留下一句不超过 20 字的打卡感悟。';
+
+  return [
+    `# 道枢 · 私人修学周报（${snapshot.generatedDate}）`,
+    '',
+    '## 本周实修画像',
+    portraitTone,
+    ...profileBullets,
+    '',
+    '## 身心节奏洞察',
+    ...insightLines,
+    '',
+    '## 可微调之处',
+    ...tweaks.map((item) => `- ${item}`),
+    '',
+    '## 下周 3 个 5 分钟微实修建议',
+    `1. **调息复位（5 分钟）**：${breathAdvice}`,
+    `2. **细读安神（5 分钟）**：${studyAdvice}`,
+    `3. **事上微练（5 分钟）**：${lifeAdvice}`,
+    '',
+    '> 注：本报告由本地数据离线生成，仅作修学自我观照与生活节律参考，不构成医疗诊断。配置 AI Key 后可解锁个性化深度复盘。',
+  ].join('\n');
+}

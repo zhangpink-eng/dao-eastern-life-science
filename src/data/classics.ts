@@ -1,6 +1,8 @@
 import type { ClassicChapter } from '../types/cultivation';
+import { CLASSICS_V3_PART1 } from './classicsV3Part1';
+import { CLASSICS_V3_PART2 } from './classicsV3Part2';
 
-export const CLASSIC_CHAPTERS: ClassicChapter[] = [
+const CORE_CLASSIC_CHAPTERS: ClassicChapter[] = [
   {
     id: 'heart-sutra',
     title: '《般若波罗蜜多心经》全篇拆解',
@@ -1205,6 +1207,12 @@ export const CLASSIC_CHAPTERS: ClassicChapter[] = [
       },
     ],
   },
+];
+
+export const CLASSIC_CHAPTERS: ClassicChapter[] = [
+  ...CORE_CLASSIC_CHAPTERS,
+  ...CLASSICS_V3_PART1,
+  ...CLASSICS_V3_PART2,
 ];
 
 export const CLASSIC_MAP: Record<string, ClassicChapter> = CLASSIC_CHAPTERS.reduce(

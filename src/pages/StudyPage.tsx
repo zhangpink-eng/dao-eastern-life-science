@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { usePractice } from '../context/PracticeContext';
 import { SealGallery } from '../components/study/SealGallery';
+import { WeeklyReviewCard } from '../components/study/WeeklyReviewCard';
 import { TRADITION_MAP, TRADITIONS } from '../data/traditions';
 import { MASTER_MAP, MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS, CLASSIC_MAP } from '../data/classics';
@@ -300,6 +301,9 @@ export const StudyPage: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {/* 私人修学周报 */}
+      <WeeklyReviewCard />
 
       {/* 红泥篆刻印章匣 */}
       <SealGallery />

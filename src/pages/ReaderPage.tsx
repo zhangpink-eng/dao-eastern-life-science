@@ -1,14 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpenText,
   CheckCircle2,
+  Columns2,
   KeyRound,
   PenLine,
+  Play,
   Plus,
+  Rows3,
+  Search,
   Sparkles,
+  Square,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { CLASSIC_CHAPTERS } from '../data/classics';
@@ -20,10 +27,20 @@ import {
   loadAiConfig,
   type AiConfig,
 } from '../services/aiClient';
+import { playWoodenFish } from '../services/soundEngine';
 import { AiConfigModal } from '../components/ai/AiConfigModal';
 import type { ClassicChapter, TraditionId } from '../types/cultivation';
 
 const CUSTOM_CLASSICS_KEY = 'daoshu_custom_classics_v1';
+const VIEW_MODE_KEY = 'daoshu_reader_view_mode_v1';
+
+type SpeechRateOption = 0.75 | 0.9 | 1.0;
+
+const RATE_OPTIONS: Array<{ value: SpeechRateOption; label: string }> = [
+  { value: 0.75, label: '0.75x 慢诵' },
+  { value: 0.9, label: '0.9x 舒缓' },
+  { value: 1.0, label: '1.0x 常速' },
+];
 
 function loadCustomClassics(): ClassicChapter[] {
   try {
@@ -44,6 +61,24 @@ function saveCustomClassics(list: ClassicChapter[]): void {
   }
 }
 
+function loadViewMode(): 'single' | 'split' {
+  try {
+    return localStorage.getItem(VIEW_MODE_KEY) === 'split' ? 'split' : 'single';
+  } catch {
+    return 'single';
+  }
+}
+
+function pickChineseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  if (voices.length === 0) return null;
+  const exactZhCn = voices.find((v) => v.lang.toLowerCase() === 'zh-cn');
+  if (exactZhCn) return exactZhCn;
+  const startsZhCn = voices.find((v) => v.lang.toLowerCase().startsWith('zh-cn'));
+  if (startsZhCn) return startsZhCn;
+  const anyZh = voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
+  return anyZh ?? null;
+}
+
 export const ReaderPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -56,10 +91,56 @@ export const ReaderPage: React.FC = () => {
 
   const [customChapters, setCustomChapters] = useState<ClassicChapter[]>(loadCustomClassics);
   const [traditionFilter, setTraditionFilter] = useState<TraditionId | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'single' | 'split'>(loadViewMode);
   const [quizChoice, setQuizChoice] = useState<Record<string, number>>({});
   const [modalOpen, setModalOpen] = useState(false);
   const [aiConfig, setAiConfig] = useState<AiConfig>(loadAiConfig);
   const [configOpen, setConfigOpen] = useState(false);
+
+  // 离线语音朗诵状态
+  const speechSupported = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined',
+    [],
+  );
+  const [speechRate, setSpeechRate] = useState<SpeechRateOption>(0.9);
+  const [woodblockEnabled, setWoodblockEnabled] = useState(true);
+  const [readingPassageId, setReadingPassageId] = useState<string | null>(null);
+  const [readingChapterMode, setReadingChapterMode] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+
+  const speechRateRef = useRef<SpeechRateOption>(speechRate);
+  const woodblockRef = useRef<boolean>(woodblockEnabled);
+  const sessionTokenRef = useRef(0);
+  const pendingTimerRef = useRef<number | null>(null);
+  const zhVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
+
+  useEffect(() => {
+    speechRateRef.current = speechRate;
+  }, [speechRate]);
+
+  useEffect(() => {
+    woodblockRef.current = woodblockEnabled;
+  }, [woodblockEnabled]);
+
+  useEffect(() => {
+    if (!speechSupported) return;
+    const syncVoices = () => {
+      try {
+        zhVoiceRef.current = pickChineseVoice(window.speechSynthesis.getVoices());
+      } catch {
+        zhVoiceRef.current = null;
+      }
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+    };
+  }, [speechSupported]);
 
   // 扩展弹窗表单状态
   const [formWork, setFormWork] = useState('');
@@ -76,9 +157,19 @@ export const ReaderPage: React.FC = () => {
   );
 
   const filteredChapters = useMemo(() => {
-    if (traditionFilter === 'all') return allChapters;
-    return allChapters.filter((c) => c.traditionId === traditionFilter);
-  }, [allChapters, traditionFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return allChapters.filter((c) => {
+      if (traditionFilter !== 'all' && c.traditionId !== traditionFilter) return false;
+      if (!q) return true;
+      return (
+        c.workTitle.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        c.masterName.toLowerCase().includes(q) ||
+        (c.originalWorkTitle?.toLowerCase().includes(q) ?? false) ||
+        c.period.toLowerCase().includes(q)
+      );
+    });
+  }, [allChapters, traditionFilter, searchQuery]);
 
   const activeChapter = useMemo(() => {
     if (id) {
@@ -90,6 +181,35 @@ export const ReaderPage: React.FC = () => {
 
   const [annotationDrafts, setAnnotationDrafts] = useState<Record<string, string>>({});
 
+  const stopSpeech = useCallback(() => {
+    sessionTokenRef.current += 1;
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    if (speechSupported) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+    }
+    setReadingPassageId(null);
+    setReadingChapterMode(false);
+  }, [speechSupported]);
+
+  // 切换章节或卸载时自动停止朗诵
+  useEffect(() => {
+    stopSpeech();
+    setSpeechNotice(null);
+  }, [activeChapter?.id, stopSpeech]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, [stopSpeech]);
+
   useEffect(() => {
     if (!activeChapter) return;
     const initial: Record<string, string> = {};
@@ -99,6 +219,126 @@ export const ReaderPage: React.FC = () => {
     });
     setAnnotationDrafts(initial);
   }, [activeChapter?.id]);
+
+  const toggleViewMode = (mode: 'single' | 'split') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const speakPassageQueue = useCallback(
+    (chapter: ClassicChapter, startIndex: number, continueChapter: boolean) => {
+      if (!speechSupported) {
+        setSpeechNotice('当前浏览器暂不支持原生语音朗诵（speechSynthesis），建议使用新版 Chrome / Safari / Edge 体验。');
+        return;
+      }
+
+      const list = chapter.passages;
+      if (startIndex < 0 || startIndex >= list.length) {
+        stopSpeech();
+        return;
+      }
+
+      stopSpeech();
+      setSpeechNotice(null);
+      const token = sessionTokenRef.current;
+      setReadingChapterMode(continueChapter);
+
+      const speakAt = (idx: number) => {
+        if (sessionTokenRef.current !== token) return;
+        const passage = list[idx];
+        if (!passage) {
+          setReadingPassageId(null);
+          setReadingChapterMode(false);
+          return;
+        }
+
+        setReadingPassageId(passage.id);
+
+        const beginUtterance = () => {
+          if (sessionTokenRef.current !== token) return;
+          const utterance = new SpeechSynthesisUtterance(passage.original);
+          utterance.lang = 'zh-CN';
+          utterance.rate = speechRateRef.current;
+          utterance.pitch = 1.0;
+
+          const voice =
+            zhVoiceRef.current ?? pickChineseVoice(window.speechSynthesis.getVoices());
+          if (voice) {
+            utterance.voice = voice;
+            utterance.lang = voice.lang || 'zh-CN';
+          }
+
+          utterance.onend = () => {
+            if (sessionTokenRef.current !== token) return;
+            if (continueChapter && idx + 1 < list.length) {
+              if (woodblockRef.current) {
+                playWoodenFish({ pitch: 520, volume: 0.2 });
+              }
+              pendingTimerRef.current = window.setTimeout(() => {
+                pendingTimerRef.current = null;
+                speakAt(idx + 1);
+              }, 750);
+            } else {
+              if (woodblockRef.current) {
+                playWoodenFish({ pitch: 480, volume: 0.2 });
+              }
+              setReadingPassageId(null);
+              setReadingChapterMode(false);
+            }
+          };
+
+          utterance.onerror = (ev) => {
+            if (sessionTokenRef.current !== token) return;
+            if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+            setSpeechNotice('朗诵被中断或未找到可用中文语音包，可尝试切换语速或浏览器重试。');
+            setReadingPassageId(null);
+            setReadingChapterMode(false);
+          };
+
+          try {
+            window.speechSynthesis.speak(utterance);
+          } catch {
+            setSpeechNotice('无法启动语音朗诵，请确认浏览器允许音频播放。');
+            setReadingPassageId(null);
+            setReadingChapterMode(false);
+          }
+        };
+
+        if (woodblockRef.current) {
+          playWoodenFish({ pitch: 520, volume: 0.18 });
+          pendingTimerRef.current = window.setTimeout(() => {
+            pendingTimerRef.current = null;
+            beginUtterance();
+          }, 260);
+        } else {
+          beginUtterance();
+        }
+      };
+
+      speakAt(startIndex);
+    },
+    [speechSupported, stopSpeech],
+  );
+
+  const handleTogglePassageRead = (chapter: ClassicChapter, idx: number, passageId: string) => {
+    if (readingPassageId === passageId && !readingChapterMode) {
+      stopSpeech();
+      return;
+    }
+    speakPassageQueue(chapter, idx, false);
+  };
+
+  const handleToggleChapterRead = (chapter: ClassicChapter) => {
+    if (readingChapterMode || readingPassageId !== null) {
+      stopSpeech();
+      return;
+    }
+    speakPassageQueue(chapter, 0, true);
+  };
 
   const handleDeleteCustom = (chapterId: string) => {
     const next = customChapters.filter((c) => c.id !== chapterId);
@@ -245,15 +485,20 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
     }
   };
 
+  const progressPct =
+    allChapters.length > 0
+      ? Math.min(100, Math.round((completedClassics.length / allChapters.length) * 100))
+      : 0;
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-amber)]">
-            <BookOpenText className="h-4 w-4" /> 经典细读研习室
+            <BookOpenText className="h-4 w-4" /> 经典细读研习室 · {allChapters.length} 部典藏
           </div>
           <h1 className="font-serif-editorial text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-            逐段拆骨 · 破除误读 · 随文批注
+            逐段拆骨 · 双栏对照 · 朗诵随批
           </h1>
         </div>
 
@@ -278,9 +523,47 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[270px_1fr] lg:items-start">
+      <div className="grid gap-6 lg:grid-cols-[276px_1fr] lg:items-start">
         {/* 左侧目录 */}
-        <aside className="card-editorial space-y-4 rounded-3xl p-4 lg:sticky lg:top-20">
+        <aside className="card-editorial space-y-3.5 rounded-3xl p-4 lg:sticky lg:top-20">
+          {/* 已精读进度 + 搜索框 */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-[var(--text-secondary)]">经典研习进度</span>
+              <span className="font-semibold tabular-nums text-[var(--accent-jade)]">
+                {completedClassics.length} / {allChapters.length}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border-color)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent-jade)] transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜书名 / 标题 / 宗师…"
+                aria-label="搜索经典"
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] py-1.5 pr-7 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-amber)] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  aria-label="清除搜索"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -312,10 +595,10 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
             ))}
           </div>
 
-          <div className="max-h-[60vh] space-y-1.5 overflow-y-auto pr-1">
+          <div className="max-h-[58vh] space-y-1.5 overflow-y-auto pr-1">
             {filteredChapters.length === 0 ? (
               <p className="py-6 text-center text-xs text-[var(--text-muted)]">
-                暂无该脉络经典章节
+                未匹配到相关经典章节
               </p>
             ) : (
               filteredChapters.map((ch) => {
@@ -338,8 +621,8 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                           className="h-1.5 w-1.5 rounded-full"
                           style={{ backgroundColor: `var(${tr?.accentVar ?? '--accent-jade'})` }}
                         />
-                        <span className="text-[var(--text-muted)]">
-                          {isCustom ? '自选扩展' : ch.difficulty} · {ch.estimatedMinutes}分
+                        <span className="truncate text-[var(--text-muted)]">
+                          {isCustom ? '自选扩展' : ch.difficulty} · {ch.masterName}
                         </span>
                       </div>
                       <div className="font-serif-editorial mt-0.5 truncate text-sm font-bold text-[var(--text-primary)]">
@@ -376,7 +659,7 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
           ) : (
             <>
               <section
-                className="card-editorial rounded-3xl p-6 sm:p-8"
+                className="card-editorial space-y-4 rounded-3xl p-6 sm:p-8"
                 style={{
                   borderTop: `4px solid var(${TRADITION_MAP[activeChapter.traditionId]?.accentVar ?? '--accent-amber'})`,
                 }}
@@ -394,7 +677,7 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                   <button
                     type="button"
                     onClick={() => toggleClassicComplete(activeChapter.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition"
                     style={{
                       backgroundColor: completedClassics.includes(activeChapter.id)
                         ? 'var(--accent-jade)'
@@ -408,35 +691,173 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                     {completedClassics.includes(activeChapter.id) ? '已精读' : '标记精读完成'}
                   </button>
                 </div>
-                <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+
+                <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                   {activeChapter.intro}
                 </p>
+
+                {/* 阅读工具条：单/双栏对照 + 离线语音朗诵控制 */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-color)] pt-3.5">
+                  <div className="inline-flex rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => toggleViewMode('single')}
+                      className={`inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 transition ${
+                        viewMode === 'single'
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Rows3 className="h-3.5 w-3.5" /> 单栏精读
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleViewMode('split')}
+                      className={`inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 transition ${
+                        viewMode === 'split'
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" /> 双栏对照
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleChapterRead(activeChapter)}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition"
+                      style={{
+                        backgroundColor:
+                          readingChapterMode || readingPassageId !== null
+                            ? 'var(--accent-cinnabar)'
+                            : 'color-mix(in srgb, var(--accent-amber) 14%, var(--bg-surface))',
+                        color:
+                          readingChapterMode || readingPassageId !== null
+                            ? '#FFFDF8'
+                            : 'var(--accent-amber)',
+                      }}
+                    >
+                      {readingChapterMode || readingPassageId !== null ? (
+                        <>
+                          <Square className="h-3 w-3 fill-current" /> 停止朗诵
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3 fill-current" /> 连读全章
+                        </>
+                      )}
+                    </button>
+
+                    <div className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5">
+                      {RATE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setSpeechRate(opt.value)}
+                          className={`rounded-[9px] px-2 py-1 font-medium transition ${
+                            speechRate === opt.value
+                              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setWoodblockEnabled((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-medium transition ${
+                        woodblockEnabled
+                          ? 'border-[var(--accent-jade)]/45 bg-[color-mix(in_srgb,var(--accent-jade)_10%,var(--bg-surface))] text-[var(--accent-jade)]'
+                          : 'border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                      }`}
+                      title="朗诵句间轻敲木鱼节拍"
+                    >
+                      {woodblockEnabled ? (
+                        <Volume2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <VolumeX className="h-3.5 w-3.5" />
+                      )}
+                      句间木鱼
+                    </button>
+                  </div>
+                </div>
+
+                {speechNotice && (
+                  <div className="rounded-xl border border-[var(--accent-amber)]/35 bg-[color-mix(in_srgb,var(--accent-amber)_8%,var(--bg-surface))] px-3.5 py-2 text-xs text-[var(--accent-amber)]">
+                    {speechNotice}
+                  </div>
+                )}
               </section>
 
               {activeChapter.passages.map((p, pIdx) => {
                 const annKey = `${activeChapter.id}::${p.id}`;
                 const picked = quizChoice[p.id];
-                return (
-                  <article key={p.id} className="card-editorial space-y-5 rounded-3xl p-6 sm:p-8">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                        第 {pIdx + 1} 节
-                      </span>
-                      <h3 className="font-serif-editorial text-xl font-bold text-[var(--text-primary)]">
-                        {p.heading}
-                      </h3>
-                    </div>
+                const isReadingThis = readingPassageId === p.id;
+                const isSplit = viewMode === 'split';
 
-                    {/* 原文 */}
-                    <blockquote className="rounded-2xl border-l-4 border-[var(--accent-amber)] bg-[color-mix(in_srgb,var(--accent-amber)_7%,var(--bg-surface))] p-5">
+                const originalBlock = (
+                  <div className={isSplit ? 'space-y-4 lg:sticky lg:top-24' : 'space-y-4'}>
+                    <blockquote
+                      className={`rounded-2xl border-l-4 border-[var(--accent-amber)] bg-[color-mix(in_srgb,var(--accent-amber)_7%,var(--bg-surface))] p-5 transition ${
+                        isReadingThis ? 'ring-2 ring-[var(--accent-jade)]/60' : ''
+                      }`}
+                    >
                       <p className="font-serif-editorial text-lg leading-loose text-[var(--text-primary)]">
                         {p.original}
                       </p>
-                      {p.originalLang && (
-                        <div className="mt-1 text-[11px] text-[var(--text-muted)]">{p.originalLang}</div>
-                      )}
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                        <span>
+                          {p.originalLang ?? `《${activeChapter.workTitle}》`}
+                          {activeChapter.originalWorkTitle && !p.originalLang
+                            ? ` · ${activeChapter.originalWorkTitle}`
+                            : ''}
+                        </span>
+                        {isReadingThis && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-jade)]">
+                            <Volume2 className="h-3 w-3" /> 朗诵中
+                          </span>
+                        )}
+                      </div>
                     </blockquote>
 
+                    {/* 双栏模式将核心词卡紧跟左侧原文便于对照 */}
+                    {isSplit && p.keyWords.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                          核心词考据
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                          {p.keyWords.map((kw) => (
+                            <div
+                              key={kw.word}
+                              className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 p-3 text-xs"
+                            >
+                              <div className="font-semibold text-[var(--text-primary)]">
+                                {kw.word}
+                                {kw.original && (
+                                  <span className="ml-1.5 font-normal italic text-[var(--accent-jade)]">
+                                    {kw.original}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 leading-relaxed text-[var(--text-secondary)]">
+                                {kw.gloss}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+
+                const commentaryBlock = (
+                  <div className="space-y-4">
                     {/* 白话 */}
                     <div className="subtle-surface rounded-2xl p-4 text-sm leading-relaxed text-[var(--text-primary)]">
                       <span className="font-semibold text-[var(--accent-jade)]">白话直解：</span>
@@ -465,8 +886,8 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                       </div>
                     )}
 
-                    {/* 关键词 */}
-                    {p.keyWords.length > 0 && (
+                    {/* 单栏模式关键词保持在拆骨下方 */}
+                    {!isSplit && p.keyWords.length > 0 && (
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         {p.keyWords.map((kw) => (
                           <div
@@ -481,7 +902,9 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                                 </span>
                               )}
                             </div>
-                            <p className="mt-1 leading-relaxed text-[var(--text-secondary)]">{kw.gloss}</p>
+                            <p className="mt-1 leading-relaxed text-[var(--text-secondary)]">
+                              {kw.gloss}
+                            </p>
                           </div>
                         ))}
                       </div>
@@ -582,6 +1005,63 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                         className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-jade)] focus:outline-none"
                       />
                     </div>
+                  </div>
+                );
+
+                return (
+                  <article key={p.id} className="card-editorial space-y-5 rounded-3xl p-6 sm:p-8">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                          第 {pIdx + 1} 节
+                        </span>
+                        <h3 className="font-serif-editorial text-xl font-bold text-[var(--text-primary)]">
+                          {p.heading}
+                        </h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePassageRead(activeChapter, pIdx, p.id)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition"
+                        style={{
+                          borderColor:
+                            isReadingThis && !readingChapterMode
+                              ? 'var(--accent-cinnabar)'
+                              : 'var(--border-color)',
+                          backgroundColor:
+                            isReadingThis && !readingChapterMode
+                              ? 'color-mix(in srgb, var(--accent-cinnabar) 10%, var(--bg-surface))'
+                              : 'var(--bg-surface)',
+                          color:
+                            isReadingThis && !readingChapterMode
+                              ? 'var(--accent-cinnabar)'
+                              : 'var(--text-secondary)',
+                        }}
+                      >
+                        {isReadingThis && !readingChapterMode ? (
+                          <>
+                            <Square className="h-3 w-3 fill-current" /> 停止
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="h-3.5 w-3.5" /> 朗诵此段
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {isSplit ? (
+                      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+                        {originalBlock}
+                        {commentaryBlock}
+                      </div>
+                    ) : (
+                      <div className="space-y-5">
+                        {originalBlock}
+                        {commentaryBlock}
+                      </div>
+                    )}
                   </article>
                 );
               })}
