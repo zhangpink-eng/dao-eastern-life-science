@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   Award,
+  Compass,
   Flame,
   Frame,
   MessageSquareQuote,
@@ -16,6 +17,7 @@ import { ConstitutionQuiz } from '../components/resonance/ConstitutionQuiz';
 import { AestheticsDecoder } from '../components/resonance/AestheticsDecoder';
 import { KoanTheater } from '../components/resonance/KoanTheater';
 import { EmotionAlchemyLab } from '../components/resonance/EmotionAlchemyLab';
+import { SolarTermsCompass } from '../components/resonance/SolarTermsCompass';
 import { KOAN_CASES } from '../data/koans';
 import {
   EMOTION_ALCHEMY_CASES,
@@ -30,7 +32,8 @@ type ResonanceTab =
   | 'constitution'
   | 'aesthetics'
   | 'koan'
-  | 'alchemy';
+  | 'alchemy'
+  | 'solar';
 
 const VALID_TABS: ResonanceTab[] = [
   'music',
@@ -39,6 +42,7 @@ const VALID_TABS: ResonanceTab[] = [
   'aesthetics',
   'koan',
   'alchemy',
+  'solar',
 ];
 
 export const ResonancePage: React.FC = () => {
@@ -105,6 +109,7 @@ export const ResonancePage: React.FC = () => {
     { id: 'aesthetics', label: '禅意美学', icon: Frame },
     { id: 'koan', label: '公案剧场', icon: MessageSquareQuote },
     { id: 'alchemy', label: '烦恼炼金术', icon: Flame },
+    { id: 'solar', label: '节气养生', icon: Compass },
   ];
 
   const switchTab = (tab: ResonanceTab) => {
@@ -119,7 +124,7 @@ export const ResonancePage: React.FC = () => {
             <Sparkles className="h-4 w-4" /> 雅集共振 · 东方体证与心境实验室
           </div>
           <h1 className="font-serif-editorial text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-            五音 · 导引 · 体质 · 美学 · 公案 · 炼心
+            五音 · 导引 · 体质 · 美学 · 公案 · 炼心 · 节气
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
             把东方智慧化作可听、可练、可测、可参、可转化的感官与心境实验室。
@@ -151,8 +156,8 @@ export const ResonancePage: React.FC = () => {
         </div>
       </header>
 
-      {/* 六大实验室标签（响应式网格不折行） */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 七大实验室标签（响应式网格不挤爆） */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5 sm:grid-cols-4 lg:grid-cols-7">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -176,6 +181,7 @@ export const ResonancePage: React.FC = () => {
       {activeTab === 'aesthetics' && <AestheticsDecoder />}
       {activeTab === 'koan' && <KoanTheater />}
       {activeTab === 'alchemy' && <EmotionAlchemyLab />}
+      {activeTab === 'solar' && <SolarTermsCompass />}
     </div>
   );
 };

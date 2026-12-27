@@ -9,20 +9,31 @@ import {
   Flame,
   FlaskConical,
   GitBranch,
+  Globe2,
   Headphones,
   Layers,
   MessageSquareQuote,
   Music,
+  Orbit,
   Scan,
   Sparkles,
+  Sun,
   Wind,
 } from 'lucide-react';
 import { TRADITIONS } from '../data/traditions';
 import { MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS } from '../data/classics';
 import { getShichenForHour } from '../data/meridianClock';
+import { getCurrentSolarTerm, type SeasonId } from '../data/solarTerms';
 import { FLAGSHIP_MODEL_LIST } from '../components/diagrams/FlagshipDiagramRenderer';
 import { usePractice } from '../context/PracticeContext';
+
+const SEASON_ACCENT: Record<SeasonId, string> = {
+  spring: '--accent-jade',
+  summer: '--accent-cinnabar',
+  autumn: '--accent-amber',
+  winter: '--accent-indigo',
+};
 
 const FIVE_LAYERS_PREVIEW = [
   { label: '身 · 色蕴 · 精', desc: '食物鞘 · 骨骼肌与代谢稳态', color: 'var(--accent-cinnabar)' },
@@ -45,6 +56,8 @@ export const HomePage: React.FC = () => {
   const masterTotal = MASTERS.length;
   const masterPct = masterTotal > 0 ? Math.round((completedMasters.length / masterTotal) * 100) : 0;
   const currentShichen = getShichenForHour(new Date().getHours());
+  const currentSolarTerm = getCurrentSolarTerm();
+  const seasonAccent = SEASON_ACCENT[currentSolarTerm.season];
   const todayStr = (() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -169,38 +182,133 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 当下时辰 · 子午节律提示条 */}
-      <section className="card-editorial flex flex-wrap items-center justify-between gap-4 rounded-2xl border-l-4 border-l-[var(--accent-jade)] px-5 py-4">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-jade)]">
-              <Clock className="h-3.5 w-3.5" /> 当下 · {currentShichen.branch}（{currentShichen.timeRange}）
-            </span>
-            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-              {currentShichen.meridian} · 属{currentShichen.element}
-            </span>
-            <span className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
-              {currentShichen.microPracticeTitle}
+      {/* 当下时辰 × 当前节气 双节律行 */}
+      <section className="card-editorial overflow-hidden rounded-2xl border-l-4 border-l-[var(--accent-jade)]">
+        <div className="grid items-start divide-y divide-[var(--border-color)] md:grid-cols-2 md:divide-x md:divide-y-0">
+          {/* 左：当下时辰 */}
+          <div className="flex items-start justify-between gap-3 px-5 py-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-jade)]">
+                  <Clock className="h-3.5 w-3.5" /> 当下 · {currentShichen.branch}（{currentShichen.timeRange}）
+                </span>
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                  {currentShichen.meridian} · 属{currentShichen.element}
+                </span>
+              </div>
+              <div className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+                {currentShichen.microPracticeTitle}
+              </div>
+              <p className="line-clamp-1 text-xs text-[var(--text-secondary)]">
+                {currentShichen.microPracticeGuide}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <Link
+                to="/practice?tab=rhythm"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--accent-jade)]/40 bg-[color-mix(in_srgb,var(--accent-jade)_10%,var(--bg-surface))] px-3 py-1.5 text-xs font-semibold text-[var(--accent-jade)] transition hover:opacity-88"
+              >
+                子午节律盘 <ArrowRight className="h-3 w-3" />
+              </Link>
+              <Link
+                to="/practice?tab=programs"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)]"
+              >
+                7 日修习营 <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+
+          {/* 右：当前节气 */}
+          <div className="flex items-start justify-between gap-3 px-5 py-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: `color-mix(in srgb, var(${seasonAccent}) 14%, transparent)`,
+                    color: `var(${seasonAccent})`,
+                  }}
+                >
+                  <Sun className="h-3.5 w-3.5" /> 当前节气 · {currentSolarTerm.name}（{currentSolarTerm.approxDate}）
+                </span>
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                  {currentSolarTerm.seasonLabel}
+                </span>
+              </div>
+              <div className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+                {currentSolarTerm.organFocus}
+              </div>
+              <p className="line-clamp-1 text-xs text-[var(--text-secondary)]">
+                {currentSolarTerm.climateNote}
+              </p>
+            </div>
+            <Link
+              to="/resonance?tab=solar"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-88"
+              style={{
+                borderColor: `color-mix(in srgb, var(${seasonAccent}) 42%, var(--border-color))`,
+                backgroundColor: `color-mix(in srgb, var(${seasonAccent}) 10%, var(--bg-surface))`,
+                color: `var(${seasonAccent})`,
+              }}
+            >
+              二十四节气 <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* V4.0 快捷入口：易经动力学 & 东西方跨文明心灵对话 */}
+      <section className="grid items-start gap-4 md:grid-cols-2">
+        <Link
+          to="/models?view=iching"
+          className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-amber)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-amber)_14%,transparent)] text-[var(--accent-amber)]">
+            <Orbit className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                易经处境与八卦模型
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-amber)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-amber)]">
+                V4.0 新馆
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              去占卜化的系统动力学视角：演练八经卦身心象数与十组处境重卦的进退心法。
+            </p>
+            <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-amber)] transition group-hover:translate-x-0.5">
+              进入易经实验室 <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </div>
-          <p className="line-clamp-1 text-xs text-[var(--text-secondary)]">
-            {currentShichen.microPracticeGuide}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link
-            to="/practice?tab=rhythm"
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--accent-jade)]/40 bg-[color-mix(in_srgb,var(--accent-jade)_10%,var(--bg-surface))] px-3 py-1.5 text-xs font-semibold text-[var(--accent-jade)] transition hover:opacity-88"
-          >
-            子午节律盘 <ArrowRight className="h-3 w-3" />
-          </Link>
-          <Link
-            to="/practice?tab=programs"
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)]"
-          >
-            7 日修习营 <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
+        </Link>
+
+        <Link
+          to="/compare?mode=east-west"
+          className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-indigo)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-indigo)_14%,transparent)] text-[var(--accent-indigo)]">
+            <Globe2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                东西方跨文明心灵对话
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-indigo)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-indigo)]">
+                V4.0 对谈
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              8 组东西方思想史经典交锋：明辨深层共鸣与分殊边界，连接现代生命科学视角。
+            </p>
+            <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-indigo)] transition group-hover:translate-x-0.5">
+              开启跨文明对照 <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        </Link>
       </section>
 
       {/* 四大脉络导览卡片 */}

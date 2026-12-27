@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, GitBranch, Layers, Scan } from 'lucide-react';
+import { ArrowRight, Compass, GitBranch, Layers, Scan } from 'lucide-react';
 import {
   FLAGSHIP_MODEL_LIST,
   FLAGSHIP_MODEL_META,
@@ -8,11 +8,12 @@ import {
 } from '../components/diagrams/FlagshipDiagramRenderer';
 import { LineageNetworkDiagram } from '../components/diagrams/LineageNetworkDiagram';
 import { BodySystemsAnatomyDiagram } from '../components/diagrams/BodySystemsAnatomyDiagram';
+import { IchingDynamicsLab } from '../components/diagrams/IchingDynamicsLab';
 import { MASTERS } from '../data/masters';
 import { TRADITION_MAP } from '../data/traditions';
 import type { FlagshipModelId } from '../types/cultivation';
 
-type MuseumView = 'models' | 'lineage' | 'anatomy';
+type MuseumView = 'models' | 'lineage' | 'anatomy' | 'iching';
 
 const MUSEUM_HALLS: {
   id: MuseumView;
@@ -42,13 +43,22 @@ const MUSEUM_HALLS: {
     accentVar: '--accent-jade',
     icon: Scan,
   },
+  {
+    id: 'iching',
+    title: '易经处境与八卦模型',
+    subtitle: '去占卜化 · 八卦身心环与十大动力学重卦',
+    accentVar: '--accent-cinnabar',
+    icon: Compass,
+  },
 ];
 
 export const ModelsPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const rawView = params.get('view');
   const activeView: MuseumView =
-    rawView === 'lineage' || rawView === 'anatomy' ? rawView : 'models';
+    rawView === 'lineage' || rawView === 'anatomy' || rawView === 'iching'
+      ? rawView
+      : 'models';
 
   const paramId = params.get('id') as FlagshipModelId | null;
   const activeId: FlagshipModelId =
@@ -76,15 +86,15 @@ export const ModelsPage: React.FC = () => {
           <Layers className="h-4 w-4" /> 互动图谱博物馆 · V2.0
         </div>
         <h1 className="font-serif-editorial text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-          东方生命科学三大互动图谱馆
+          东方生命科学四大互动图谱馆
         </h1>
         <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-          将古典心识结构、经络运行、良知秩序、历史法脉合流与现代神经解剖化作可点击探索的交互矢量模型，适配浅色宣纸与深色墨玉双主题。
+          将古典心识结构、经络运行、良知秩序、历史法脉合流、现代神经解剖与易经处境动力学化作可点击探索的交互矢量模型，适配浅色宣纸与深色墨玉双主题。
         </p>
       </header>
 
-      {/* 三大图谱馆区切换 */}
-      <div className="grid gap-3 md:grid-cols-3">
+      {/* 四大图谱馆区切换 */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {MUSEUM_HALLS.map((hall) => {
           const Icon = hall.icon;
           const selected = activeView === hall.id;
@@ -244,6 +254,12 @@ export const ModelsPage: React.FC = () => {
           </div>
           <BodySystemsAnatomyDiagram />
         </section>
+      )}
+
+      {activeView === 'iching' && (
+        <div className="animate-fade-up">
+          <IchingDynamicsLab />
+        </div>
       )}
     </div>
   );
