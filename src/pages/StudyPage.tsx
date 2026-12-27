@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   BookMarked,
   BookOpenText,
+  CalendarCheck2,
   Compass,
   Download,
   FileText,
@@ -17,6 +19,7 @@ import { usePractice } from '../context/PracticeContext';
 import { TRADITION_MAP, TRADITIONS } from '../data/traditions';
 import { MASTER_MAP, MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS, CLASSIC_MAP } from '../data/classics';
+import { CULTIVATION_PROGRAMS } from '../data/programs';
 import type { ClassicChapter, PracticeSessionLog } from '../types/cultivation';
 
 const CUSTOM_CLASSICS_KEY = 'daoshu_custom_classics_v1';
@@ -32,6 +35,7 @@ export const StudyPage: React.FC = () => {
   const {
     completedMasters,
     completedClassics,
+    completedProgramDays,
     bookmarkedQuotes,
     notes,
     readingAnnotations,
@@ -288,6 +292,82 @@ export const StudyPage: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {/* 7 日修习营进阶进度 */}
+      <section className="card-editorial space-y-4 rounded-3xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif-editorial inline-flex items-center gap-2 text-lg font-bold text-[var(--text-primary)]">
+            <CalendarCheck2 className="h-4.5 w-4.5 text-[var(--accent-jade)]" /> 7 日修习营进阶进度
+          </h2>
+          <Link
+            to="/practice?tab=programs"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-jade)] hover:underline"
+          >
+            前往修习营继续打卡 <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid items-start gap-4 md:grid-cols-3">
+          {CULTIVATION_PROGRAMS.map((program) => {
+            const doneCount = program.days.filter((d) =>
+              completedProgramDays.includes(d.key),
+            ).length;
+            const total = program.durationDays || program.days.length || 7;
+            const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+            return (
+              <div
+                key={program.id}
+                className="subtle-surface flex flex-col justify-between space-y-3 rounded-2xl p-4"
+                style={{ borderTop: `3px solid var(${program.accentVar})` }}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+                      {program.title}
+                    </h3>
+                    <span
+                      className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                      style={{
+                        backgroundColor: `color-mix(in srgb, var(${program.accentVar}) 14%, transparent)`,
+                        color: `var(${program.accentVar})`,
+                      }}
+                    >
+                      {doneCount} / {total} 天
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    {program.subtitle}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--border-color)]">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: `var(${program.accentVar})`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="tabular-nums text-[var(--text-muted)]">
+                      {pct === 100 ? '已圆满结营' : `已完成 ${pct}%`}
+                    </span>
+                    <Link
+                      to="/practice?tab=programs"
+                      className="font-semibold hover:underline"
+                      style={{ color: `var(${program.accentVar})` }}
+                    >
+                      {doneCount > 0 ? '继续修习 →' : '开启第 1 天 →'}
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* 最近实修日志 */}
       <section className="card-editorial space-y-4 rounded-3xl p-6">

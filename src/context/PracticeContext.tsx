@@ -15,6 +15,7 @@ import type {
 export interface PracticeState {
   completedMasters: string[];
   completedClassics: string[];
+  completedProgramDays: string[];
   bookmarkedMasters: string[];
   bookmarkedTerms: string[];
   bookmarkedQuotes: QuoteBookmark[];
@@ -46,6 +47,7 @@ export interface PracticeContextValue extends PracticeState {
   streakDays: number;
   toggleMasterComplete: (id: string) => void;
   toggleClassicComplete: (id: string) => void;
+  toggleProgramDay: (dayKey: string) => void;
   toggleMasterBookmark: (id: string) => void;
   toggleTermBookmark: (id: string) => void;
   toggleQuoteBookmark: (quote: QuoteBookmark) => void;
@@ -72,6 +74,7 @@ const THEME_KEY = 'daoshu_theme';
 const DEFAULT_STATE: PracticeState = {
   completedMasters: [],
   completedClassics: [],
+  completedProgramDays: [],
   bookmarkedMasters: [],
   bookmarkedTerms: [],
   bookmarkedQuotes: [],
@@ -118,6 +121,9 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return {
         completedMasters: Array.isArray(parsed.completedMasters) ? parsed.completedMasters : [],
         completedClassics: Array.isArray(parsed.completedClassics) ? parsed.completedClassics : [],
+        completedProgramDays: Array.isArray(parsed.completedProgramDays)
+          ? parsed.completedProgramDays
+          : [],
         bookmarkedMasters: Array.isArray(parsed.bookmarkedMasters) ? parsed.bookmarkedMasters : [],
         bookmarkedTerms: Array.isArray(parsed.bookmarkedTerms) ? parsed.bookmarkedTerms : [],
         bookmarkedQuotes: Array.isArray(parsed.bookmarkedQuotes) ? parsed.bookmarkedQuotes : [],
@@ -184,6 +190,13 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setState((s) => ({
       ...s,
       completedClassics: toggleInList(s.completedClassics, id),
+    }));
+  }, []);
+
+  const toggleProgramDay = useCallback((dayKey: string) => {
+    setState((s) => ({
+      ...s,
+      completedProgramDays: toggleInList(s.completedProgramDays, dayKey),
     }));
   }, []);
 
@@ -300,7 +313,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return JSON.stringify(
       {
         app: 'daoshu-eastern-cultivation',
-        version: '1.0',
+        version: '2.0',
         exportedAt: new Date().toISOString(),
         data: state,
       },
@@ -319,6 +332,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (
         !Array.isArray(payload.completedMasters) &&
         !Array.isArray(payload.completedClassics) &&
+        !Array.isArray(payload.completedProgramDays) &&
         !Array.isArray(payload.practiceLogs) &&
         !Array.isArray(payload.bookmarkedTerms) &&
         typeof payload.notes !== 'object'
@@ -397,6 +411,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const nextState: PracticeState = {
         completedMasters: safeStringArr(payload.completedMasters),
         completedClassics: safeStringArr(payload.completedClassics),
+        completedProgramDays: safeStringArr(payload.completedProgramDays),
         bookmarkedMasters: safeStringArr(payload.bookmarkedMasters),
         bookmarkedTerms: safeStringArr(payload.bookmarkedTerms),
         bookmarkedQuotes: safeQuotes,
@@ -411,7 +426,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setState(nextState);
       return {
         ok: true,
-        message: `已恢复：${nextState.completedMasters.length} 位已修宗师、${nextState.completedClassics.length} 篇经典、${nextState.practiceLogs.length} 条实修打卡、${Object.keys(nextState.notes).length} 篇随笔。`,
+        message: `已恢复：${nextState.completedMasters.length} 位已修宗师、${nextState.completedClassics.length} 篇经典、${nextState.completedProgramDays.length} 个微课打卡日、${nextState.practiceLogs.length} 条实修打卡、${Object.keys(nextState.notes).length} 篇随笔。`,
       };
     } catch {
       return { ok: false, message: 'JSON 解析失败，请确认选择的是正确的道枢备份文件。' };
@@ -423,7 +438,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       '# 道枢 · 东方生命科学修行笔记',
       '',
       `> 导出时间：${new Date().toLocaleString('zh-CN')}`,
-      `> 修学进度：已修 ${state.completedMasters.length} 位宗师 ｜ 精读 ${state.completedClassics.length} 篇经典 ｜ 累计实修 ${totalMinutes} 分钟（${state.practiceLogs.length} 次打卡）`,
+      `> 修学进度：已修 ${state.completedMasters.length} 位宗师 ｜ 精读 ${state.completedClassics.length} 篇经典 ｜ 7 日微课完课 ${state.completedProgramDays.length} 天 ｜ 累计实修 ${totalMinutes} 分钟（${state.practiceLogs.length} 次打卡）`,
       '',
       '---',
       '',
@@ -463,6 +478,14 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         lines.push(
           `- \`${l.date}\` **${typeLabel[l.type]}** · ${l.durationMinutes} 分钟${l.note ? ` —— ${l.note}` : ''}`,
         );
+      });
+    }
+
+    if (state.completedProgramDays.length > 0) {
+      lines.push('', '### 7 日进阶微课完课记录', '');
+      state.completedProgramDays.forEach((key) => {
+        const [progId, day] = key.split('::');
+        lines.push(`- \`${progId}\` · 第 ${day} 日已完课`);
       });
     }
 
@@ -529,6 +552,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         streakDays,
         toggleMasterComplete,
         toggleClassicComplete,
+        toggleProgramDay,
         toggleMasterBookmark,
         toggleTermBookmark,
         toggleQuoteBookmark,

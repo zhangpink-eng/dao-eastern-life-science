@@ -3,16 +3,20 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpenText,
+  Clock,
   Compass,
   Flame,
+  GitBranch,
   Layers,
   MessageSquareQuote,
+  Scan,
   Sparkles,
   Wind,
 } from 'lucide-react';
 import { TRADITIONS } from '../data/traditions';
 import { MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS } from '../data/classics';
+import { getShichenForHour } from '../data/meridianClock';
 import { FLAGSHIP_MODEL_LIST } from '../components/diagrams/FlagshipDiagramRenderer';
 import { usePractice } from '../context/PracticeContext';
 
@@ -36,6 +40,7 @@ export const HomePage: React.FC = () => {
 
   const masterTotal = MASTERS.length;
   const masterPct = masterTotal > 0 ? Math.round((completedMasters.length / masterTotal) * 100) : 0;
+  const currentShichen = getShichenForHour(new Date().getHours());
   const todayStr = (() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -160,6 +165,40 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* 当下时辰 · 子午节律提示条 */}
+      <section className="card-editorial flex flex-wrap items-center justify-between gap-4 rounded-2xl border-l-4 border-l-[var(--accent-jade)] px-5 py-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-jade)]">
+              <Clock className="h-3.5 w-3.5" /> 当下 · {currentShichen.branch}（{currentShichen.timeRange}）
+            </span>
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              {currentShichen.meridian} · 属{currentShichen.element}
+            </span>
+            <span className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+              {currentShichen.microPracticeTitle}
+            </span>
+          </div>
+          <p className="line-clamp-1 text-xs text-[var(--text-secondary)]">
+            {currentShichen.microPracticeGuide}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link
+            to="/practice?tab=rhythm"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--accent-jade)]/40 bg-[color-mix(in_srgb,var(--accent-jade)_10%,var(--bg-surface))] px-3 py-1.5 text-xs font-semibold text-[var(--accent-jade)] transition hover:opacity-88"
+          >
+            子午节律盘 <ArrowRight className="h-3 w-3" />
+          </Link>
+          <Link
+            to="/practice?tab=programs"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)]"
+          >
+            7 日修习营 <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+      </section>
+
       {/* 四大脉络导览卡片 */}
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -280,6 +319,59 @@ export const HomePage: React.FC = () => {
             className="text-xs font-semibold text-[var(--accent-jade)] hover:underline"
           >
             进入图谱博物馆 →
+          </Link>
+        </div>
+
+        {/* V2.0 双重磅新图谱入口 */}
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <Link
+            to="/models?view=lineage"
+            className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-amber)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-amber)_14%,transparent)] text-[var(--accent-amber)]">
+              <GitBranch className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  四脉合流法脉图
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-amber)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-amber)]">
+                  V2.0 新馆
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                横跨五大时代 × 四大脉络泳道，全景追踪 24 位宗师直承关系与五大历史跨脉合流枢纽。
+              </p>
+              <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-amber)] transition group-hover:translate-x-0.5">
+                展开法脉网络 <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </div>
+          </Link>
+
+          <Link
+            to="/models?view=anatomy"
+            className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-jade)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] text-[var(--accent-jade)]">
+              <Scan className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                  经络·脉轮·神经解剖图
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-jade)]">
+                  V2.0 新馆
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                三套人体矢量图层独立开关叠加，8 大关键身心区同屏对照中医、瑜伽与现代神经实证。
+              </p>
+              <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-jade)] transition group-hover:translate-x-0.5">
+                开启三维对照 <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </div>
           </Link>
         </div>
 

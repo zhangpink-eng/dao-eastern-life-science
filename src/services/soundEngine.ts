@@ -2,7 +2,8 @@ import type { BreathPhaseType } from '../types/cultivation';
 
 /**
  * 纯前端 Web Audio API 东方修心声景引擎（100% 离线可用）
- * 提供：温暖颂钵敲击声、轻木鱼节拍、呼吸引导柔和音阶提示。
+ * V1.0：温暖颂钵敲击声、轻木鱼节拍、呼吸引导柔和音阶提示。
+ * V2.0：5 轨东方声景混音引擎（夜雨 / 松风 / 听溪 / 古琴 / α波暖音）。
  */
 
 let sharedCtx: AudioContext | null = null;
@@ -197,3 +198,593 @@ export function playSessionBell(kind: 'start' | 'end', volume = 0.3): void {
   setTimeout(() => playSingingBowl({ pitch: 261.63, duration: 4.8, volume: volume * 0.88 }), 900);
   setTimeout(() => playSingingBowl({ pitch: 196.0, duration: 6.0, volume: volume * 0.92 }), 1900);
 }
+
+/* ============================================================================
+ * V2.0 纯前端 Web Audio 5 轨东方声景混音引擎
+ * ========================================================================== */
+
+export type SoundscapeTrackId = 'rain' | 'wind' | 'stream' | 'guqin' | 'alpha';
+
+export interface SoundscapePreset {
+  id: string;
+  name: string;
+  subtitle: string;
+  levels: Record<SoundscapeTrackId, number>;
+}
+
+export const SOUNDSCAPE_PRESETS: SoundscapePreset[] = [
+  {
+    id: 'rainy-night',
+    name: '雨夜观心',
+    subtitle: '细雨打蕉 · 偶拨清琴 · 安顿心神',
+    levels: {
+      rain: 0.62,
+      wind: 0.18,
+      stream: 0,
+      guqin: 0.32,
+      alpha: 0.12,
+    },
+  },
+  {
+    id: 'pine-stream',
+    name: '松风听溪',
+    subtitle: '松涛轻拂 · 山涧清音 · 澄澈通透',
+    levels: {
+      rain: 0,
+      wind: 0.48,
+      stream: 0.56,
+      guqin: 0.24,
+      alpha: 0,
+    },
+  },
+  {
+    id: 'deep-alpha',
+    name: '松静深潜',
+    subtitle: '10Hz α波暖音 · 微风托底 · 深层止观',
+    levels: {
+      rain: 0.2,
+      wind: 0.24,
+      stream: 0,
+      guqin: 0,
+      alpha: 0.55,
+    },
+  },
+];
+
+interface ActiveTrackHandle {
+  gain: GainNode;
+  generation: number;
+  cleanupTimer: number | null;
+  stopAndDisconnect: () => void;
+}
+
+const DEFAULT_LEVELS: Record<SoundscapeTrackId, number> = {
+  rain: 0,
+  wind: 0,
+  stream: 0,
+  guqin: 0,
+  alpha: 0,
+};
+
+// 柔和五声音阶（D 大调羽宫泛音感：D3 E3 G3 A3 B3 D4 E4 G4 A4）
+const GUQIN_PENTATONIC_HZ = [
+  146.83, // D3
+  164.81, // E3
+  196.0, // G3
+  220.0, // A3
+  246.94, // B3
+  293.66, // D4
+  329.63, // E4
+  392.0, // G4
+  440.0, // A4
+];
+
+function createPinkNoiseBuffer(ctx: AudioContext, seconds = 3): AudioBuffer {
+  const sampleRate = ctx.sampleRate;
+  const length = Math.floor(sampleRate * seconds);
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const out = buffer.getChannelData(0);
+
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let b3 = 0;
+  let b4 = 0;
+  let b5 = 0;
+  let b6 = 0;
+
+  for (let i = 0; i < length; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.969 * b2 + white * 0.153852;
+    b3 = 0.8665 * b3 + white * 0.3104856;
+    b4 = 0.55 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.016898;
+    out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.06;
+    b6 = white * 0.115926;
+  }
+  return buffer;
+}
+
+function createWhiteNoiseBuffer(ctx: AudioContext, seconds = 2.5): AudioBuffer {
+  const sampleRate = ctx.sampleRate;
+  const length = Math.floor(sampleRate * seconds);
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const out = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    out[i] = (Math.random() * 2 - 1) * 0.25;
+  }
+  return buffer;
+}
+
+function safeDisconnect(node: AudioNode | null | undefined): void {
+  if (!node) return;
+  try {
+    node.disconnect();
+  } catch {
+    // ignore already disconnected nodes
+  }
+}
+
+function safeStop(node: AudioScheduledSourceNode | null | undefined): void {
+  if (!node) return;
+  try {
+    node.stop();
+  } catch {
+    // ignore already stopped nodes
+  }
+}
+
+class SoundscapeEngine {
+  private levels: Record<SoundscapeTrackId, number> = { ...DEFAULT_LEVELS };
+  private handles: Partial<Record<SoundscapeTrackId, ActiveTrackHandle>> = {};
+  private generations: Record<SoundscapeTrackId, number> = {
+    rain: 0,
+    wind: 0,
+    stream: 0,
+    guqin: 0,
+    alpha: 0,
+  };
+  private pinkBuffer: AudioBuffer | null = null;
+  private whiteBuffer: AudioBuffer | null = null;
+
+  private getPinkBuffer(ctx: AudioContext): AudioBuffer {
+    if (!this.pinkBuffer || this.pinkBuffer.sampleRate !== ctx.sampleRate) {
+      this.pinkBuffer = createPinkNoiseBuffer(ctx, 4);
+    }
+    return this.pinkBuffer;
+  }
+
+  private getWhiteBuffer(ctx: AudioContext): AudioBuffer {
+    if (!this.whiteBuffer || this.whiteBuffer.sampleRate !== ctx.sampleRate) {
+      this.whiteBuffer = createWhiteNoiseBuffer(ctx, 3);
+    }
+    return this.whiteBuffer;
+  }
+
+  private buildRainTrack(ctx: AudioContext, masterGain: GainNode): () => void {
+    const source = ctx.createBufferSource();
+    source.buffer = this.getPinkBuffer(ctx);
+    source.loop = true;
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.setValueAtTime(1450, ctx.currentTime);
+    lowpass.Q.setValueAtTime(0.6, ctx.currentTime);
+
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = 'highpass';
+    highpass.frequency.setValueAtTime(180, ctx.currentTime);
+
+    // 极轻微雨势起伏
+    const shimmer = ctx.createOscillator();
+    shimmer.type = 'sine';
+    shimmer.frequency.setValueAtTime(0.11, ctx.currentTime);
+    const shimmerDepth = ctx.createGain();
+    shimmerDepth.gain.setValueAtTime(220, ctx.currentTime);
+    shimmer.connect(shimmerDepth);
+    shimmerDepth.connect(lowpass.frequency);
+
+    const normGain = ctx.createGain();
+    normGain.gain.setValueAtTime(0.75, ctx.currentTime);
+
+    source.connect(highpass);
+    highpass.connect(lowpass);
+    lowpass.connect(normGain);
+    normGain.connect(masterGain);
+
+    source.start();
+    shimmer.start();
+
+    return () => {
+      safeStop(source);
+      safeStop(shimmer);
+      safeDisconnect(source);
+      safeDisconnect(shimmer);
+      safeDisconnect(shimmerDepth);
+      safeDisconnect(highpass);
+      safeDisconnect(lowpass);
+      safeDisconnect(normGain);
+      safeDisconnect(masterGain);
+    };
+  }
+
+  private buildWindTrack(ctx: AudioContext, masterGain: GainNode): () => void {
+    const source = ctx.createBufferSource();
+    source.buffer = this.getPinkBuffer(ctx);
+    source.loop = true;
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(380, ctx.currentTime);
+    bandpass.Q.setValueAtTime(1.5, ctx.currentTime);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(0.085, ctx.currentTime);
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.setValueAtTime(190, ctx.currentTime);
+    lfo.connect(lfoGain);
+    lfoGain.connect(bandpass.frequency);
+
+    const levelLfo = ctx.createOscillator();
+    levelLfo.type = 'sine';
+    levelLfo.frequency.setValueAtTime(0.06, ctx.currentTime);
+    const levelLfoDepth = ctx.createGain();
+    levelLfoDepth.gain.setValueAtTime(0.28, ctx.currentTime);
+
+    const breathGain = ctx.createGain();
+    breathGain.gain.setValueAtTime(0.85, ctx.currentTime);
+    levelLfo.connect(levelLfoDepth);
+    levelLfoDepth.connect(breathGain.gain);
+
+    source.connect(bandpass);
+    bandpass.connect(breathGain);
+    breathGain.connect(masterGain);
+
+    source.start();
+    lfo.start();
+    levelLfo.start();
+
+    return () => {
+      safeStop(source);
+      safeStop(lfo);
+      safeStop(levelLfo);
+      safeDisconnect(source);
+      safeDisconnect(lfo);
+      safeDisconnect(lfoGain);
+      safeDisconnect(levelLfo);
+      safeDisconnect(levelLfoDepth);
+      safeDisconnect(bandpass);
+      safeDisconnect(breathGain);
+      safeDisconnect(masterGain);
+    };
+  }
+
+  private buildStreamTrack(ctx: AudioContext, masterGain: GainNode): () => void {
+    const source = ctx.createBufferSource();
+    source.buffer = this.getWhiteBuffer(ctx);
+    source.loop = true;
+
+    const band1 = ctx.createBiquadFilter();
+    band1.type = 'bandpass';
+    band1.frequency.setValueAtTime(1150, ctx.currentTime);
+    band1.Q.setValueAtTime(0.9, ctx.currentTime);
+
+    const band2 = ctx.createBiquadFilter();
+    band2.type = 'bandpass';
+    band2.frequency.setValueAtTime(2450, ctx.currentTime);
+    band2.Q.setValueAtTime(1.2, ctx.currentTime);
+
+    const bubbleLfo = ctx.createOscillator();
+    bubbleLfo.type = 'sine';
+    bubbleLfo.frequency.setValueAtTime(0.42, ctx.currentTime);
+    const bubbleDepth = ctx.createGain();
+    bubbleDepth.gain.setValueAtTime(420, ctx.currentTime);
+    bubbleLfo.connect(bubbleDepth);
+    bubbleDepth.connect(band2.frequency);
+
+    const g1 = ctx.createGain();
+    g1.gain.setValueAtTime(0.28, ctx.currentTime);
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.18, ctx.currentTime);
+
+    source.connect(band1);
+    source.connect(band2);
+    band1.connect(g1);
+    band2.connect(g2);
+    g1.connect(masterGain);
+    g2.connect(masterGain);
+
+    source.start();
+    bubbleLfo.start();
+
+    return () => {
+      safeStop(source);
+      safeStop(bubbleLfo);
+      safeDisconnect(source);
+      safeDisconnect(bubbleLfo);
+      safeDisconnect(bubbleDepth);
+      safeDisconnect(band1);
+      safeDisconnect(band2);
+      safeDisconnect(g1);
+      safeDisconnect(g2);
+      safeDisconnect(masterGain);
+    };
+  }
+
+  private buildGuqinTrack(ctx: AudioContext, masterGain: GainNode): () => void {
+    let disposed = false;
+    let timerId: number | null = null;
+    const activeOscs = new Set<OscillatorNode>();
+
+    const pluck = (freq: number, delaySec = 0, duration = 4.6, amp = 0.28) => {
+      if (disposed || ctx.state === 'closed') return;
+      const now = ctx.currentTime + delaySec;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(freq * 4.5, now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 1.4), now + duration * 0.7);
+      filter.Q.setValueAtTime(1.1, now);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(amp, now + 0.025);
+      env.gain.exponentialRampToValueAtTime(amp * 0.35, now + 0.45);
+      env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+
+      // 基频暖三角波 + 柔和泛音正弦波
+      const fundamental = ctx.createOscillator();
+      fundamental.type = 'triangle';
+      // 模拟古琴微幅按弦滑音定音
+      fundamental.frequency.setValueAtTime(freq * 0.992, now);
+      fundamental.frequency.exponentialRampToValueAtTime(freq, now + 0.09);
+
+      const overtone = ctx.createOscillator();
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 2, now);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.26, now);
+
+      fundamental.connect(filter);
+      overtone.connect(overtoneGain);
+      overtoneGain.connect(filter);
+      filter.connect(env);
+      env.connect(masterGain);
+
+      activeOscs.add(fundamental);
+      activeOscs.add(overtone);
+
+      fundamental.onended = () => {
+        activeOscs.delete(fundamental);
+        safeDisconnect(fundamental);
+        safeDisconnect(filter);
+        safeDisconnect(env);
+      };
+      overtone.onended = () => {
+        activeOscs.delete(overtone);
+        safeDisconnect(overtone);
+        safeDisconnect(overtoneGain);
+      };
+
+      fundamental.start(now);
+      overtone.start(now);
+      fundamental.stop(now + duration + 0.08);
+      overtone.stop(now + duration + 0.08);
+    };
+
+    const scheduleNext = (initial = false) => {
+      if (disposed) return;
+      const delayMs = initial ? 450 : 2800 + Math.floor(Math.random() * 3400);
+      timerId = window.setTimeout(() => {
+        if (disposed) return;
+        const idx = Math.floor(Math.random() * GUQIN_PENTATONIC_HZ.length);
+        const note = GUQIN_PENTATONIC_HZ[idx];
+        pluck(note, 0, 4.8 + Math.random() * 1.4, 0.28);
+
+        // 偶尔轻带一声五度或八度余韵，增加东方留白韵味
+        if (Math.random() > 0.48) {
+          const pairIdx = Math.min(
+            GUQIN_PENTATONIC_HZ.length - 1,
+            idx + (Math.random() > 0.5 ? 2 : 3),
+          );
+          pluck(GUQIN_PENTATONIC_HZ[pairIdx], 0.42 + Math.random() * 0.55, 4.2, 0.16);
+        }
+        scheduleNext(false);
+      }, delayMs);
+    };
+
+    scheduleNext(true);
+
+    return () => {
+      disposed = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      activeOscs.forEach((osc) => {
+        safeStop(osc);
+        safeDisconnect(osc);
+      });
+      activeOscs.clear();
+      safeDisconnect(masterGain);
+    };
+  }
+
+  private buildAlphaTrack(ctx: AudioContext, masterGain: GainNode): () => void {
+    const now = ctx.currentTime;
+
+    // 温和低频暖音载波（174Hz 根音 + 261Hz 纯五度泛音）
+    const carrier1 = ctx.createOscillator();
+    carrier1.type = 'sine';
+    carrier1.frequency.setValueAtTime(174.0, now);
+
+    const carrier2 = ctx.createOscillator();
+    carrier2.type = 'sine';
+    carrier2.frequency.setValueAtTime(261.0, now);
+
+    const c1Gain = ctx.createGain();
+    c1Gain.gain.setValueAtTime(0.18, now);
+    const c2Gain = ctx.createGain();
+    c2Gain.gain.setValueAtTime(0.08, now);
+
+    // 10Hz 温和振幅调制（非刺耳双耳强拍，外放与耳机皆宜）
+    const modGain = ctx.createGain();
+    modGain.gain.setValueAtTime(0.68, now);
+
+    const alphaLfo = ctx.createOscillator();
+    alphaLfo.type = 'sine';
+    alphaLfo.frequency.setValueAtTime(10.0, now);
+    const alphaDepth = ctx.createGain();
+    alphaDepth.gain.setValueAtTime(0.26, now);
+
+    alphaLfo.connect(alphaDepth);
+    alphaDepth.connect(modGain.gain);
+
+    carrier1.connect(c1Gain);
+    carrier2.connect(c2Gain);
+    c1Gain.connect(modGain);
+    c2Gain.connect(modGain);
+    modGain.connect(masterGain);
+
+    carrier1.start();
+    carrier2.start();
+    alphaLfo.start();
+
+    return () => {
+      safeStop(carrier1);
+      safeStop(carrier2);
+      safeStop(alphaLfo);
+      safeDisconnect(carrier1);
+      safeDisconnect(carrier2);
+      safeDisconnect(alphaLfo);
+      safeDisconnect(c1Gain);
+      safeDisconnect(c2Gain);
+      safeDisconnect(alphaDepth);
+      safeDisconnect(modGain);
+      safeDisconnect(masterGain);
+    };
+  }
+
+  private startTrack(id: SoundscapeTrackId, targetVolume: number): void {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const existing = this.handles[id];
+    if (existing) {
+      if (existing.cleanupTimer !== null) {
+        window.clearTimeout(existing.cleanupTimer);
+        existing.cleanupTimer = null;
+      }
+      const now = ctx.currentTime;
+      existing.gain.gain.cancelScheduledValues(now);
+      existing.gain.gain.setTargetAtTime(targetVolume, now, 0.14);
+      return;
+    }
+
+    const gen = ++this.generations[id];
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    masterGain.connect(ctx.destination);
+
+    let stopAndDisconnect: () => void;
+    switch (id) {
+      case 'rain':
+        stopAndDisconnect = this.buildRainTrack(ctx, masterGain);
+        break;
+      case 'wind':
+        stopAndDisconnect = this.buildWindTrack(ctx, masterGain);
+        break;
+      case 'stream':
+        stopAndDisconnect = this.buildStreamTrack(ctx, masterGain);
+        break;
+      case 'guqin':
+        stopAndDisconnect = this.buildGuqinTrack(ctx, masterGain);
+        break;
+      case 'alpha':
+        stopAndDisconnect = this.buildAlphaTrack(ctx, masterGain);
+        break;
+    }
+
+    masterGain.gain.linearRampToValueAtTime(targetVolume, ctx.currentTime + 0.35);
+
+    this.handles[id] = {
+      gain: masterGain,
+      generation: gen,
+      cleanupTimer: null,
+      stopAndDisconnect,
+    };
+  }
+
+  private stopTrack(id: SoundscapeTrackId, immediate = false): void {
+    const handle = this.handles[id];
+    if (!handle) return;
+
+    const gen = handle.generation;
+    if (handle.cleanupTimer !== null) {
+      window.clearTimeout(handle.cleanupTimer);
+      handle.cleanupTimer = null;
+    }
+
+    if (immediate || !sharedCtx || sharedCtx.state === 'closed') {
+      handle.stopAndDisconnect();
+      delete this.handles[id];
+      return;
+    }
+
+    const now = sharedCtx.currentTime;
+    try {
+      handle.gain.gain.cancelScheduledValues(now);
+      handle.gain.gain.setValueAtTime(Math.max(0.0001, handle.gain.gain.value), now);
+      handle.gain.gain.linearRampToValueAtTime(0.0001, now + 0.24);
+    } catch {
+      // ignore ramp errors
+    }
+
+    handle.cleanupTimer = window.setTimeout(() => {
+      if (this.handles[id]?.generation === gen) {
+        handle.stopAndDisconnect();
+        delete this.handles[id];
+      }
+    }, 280);
+  }
+
+  setTrackVolume(id: SoundscapeTrackId, vol: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 0));
+    this.levels[id] = clamped;
+    if (clamped <= 0.005) {
+      this.levels[id] = 0;
+      this.stopTrack(id, false);
+    } else {
+      this.startTrack(id, clamped);
+    }
+  }
+
+  applyPreset(presetId: string): void {
+    const preset = SOUNDSCAPE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    (Object.keys(preset.levels) as SoundscapeTrackId[]).forEach((id) => {
+      this.setTrackVolume(id, preset.levels[id]);
+    });
+  }
+
+  stopAll(): void {
+    (Object.keys(this.levels) as SoundscapeTrackId[]).forEach((id) => {
+      this.levels[id] = 0;
+      this.stopTrack(id, false);
+    });
+  }
+
+  isPlaying(): boolean {
+    return (Object.keys(this.levels) as SoundscapeTrackId[]).some((id) => this.levels[id] > 0);
+  }
+
+  getLevels(): Record<SoundscapeTrackId, number> {
+    return { ...this.levels };
+  }
+}
+
+export const soundscapeEngine = new SoundscapeEngine();

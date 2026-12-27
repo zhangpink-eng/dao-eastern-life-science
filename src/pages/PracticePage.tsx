@@ -1,45 +1,107 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Compass, Flame, HelpCircle, Timer, Wind } from 'lucide-react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  Compass,
+  Flame,
+  HelpCircle,
+  SunMoon,
+  Timer,
+  Wind,
+} from 'lucide-react';
 import { BreathingPacer } from '../components/practice/BreathingPacer';
 import { MeditationTimer } from '../components/practice/MeditationTimer';
+import { CircadianMeridianDial } from '../components/practice/CircadianMeridianDial';
+import { StructuredPrograms } from '../components/practice/StructuredPrograms';
 import { PathDiagnosisQuiz } from '../components/practice/PathDiagnosisQuiz';
 import { SCENARIO_QUIZZES } from '../data/quizzes';
 import { TRADITION_MAP } from '../data/traditions';
+import { soundscapeEngine } from '../services/soundEngine';
 import { usePractice } from '../context/PracticeContext';
 
-type PracticeTab = 'breathing' | 'meditation' | 'diagnosis' | 'scenarios';
+type PracticeTab =
+  | 'breathing'
+  | 'meditation'
+  | 'rhythm'
+  | 'programs'
+  | 'diagnosis'
+  | 'scenarios';
+
+const VALID_TABS: PracticeTab[] = [
+  'breathing',
+  'meditation',
+  'rhythm',
+  'programs',
+  'diagnosis',
+  'scenarios',
+];
 
 export const PracticePage: React.FC = () => {
   const [params, setParams] = useSearchParams();
-  const initialTab = (params.get('tab') as PracticeTab | null) ?? 'breathing';
+  const rawTab = params.get('tab') as PracticeTab | null;
   const patternParam = params.get('pattern') ?? undefined;
-  const activeTab: PracticeTab = ['breathing', 'meditation', 'diagnosis', 'scenarios'].includes(
-    initialTab,
-  )
-    ? initialTab
-    : 'breathing';
+  const activeTab: PracticeTab =
+    rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'breathing';
 
-  const { totalMinutes, streakDays, practiceLogs, solvedScenarios, markScenarioSolved } =
-    usePractice();
+  const {
+    totalMinutes,
+    streakDays,
+    practiceLogs,
+    solvedScenarios,
+    completedProgramDays,
+    markScenarioSolved,
+  } = usePractice();
   const [pickedOption, setPickedOption] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    return () => {
+      soundscapeEngine.stopAll();
+    };
+  }, []);
 
   const switchTab = (tab: PracticeTab) => {
     setParams({ tab });
   };
+
+  const handleStartPattern = (patternId: string) => {
+    setParams({ tab: 'breathing', pattern: patternId });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const tabs: Array<{
+    id: PracticeTab;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+  }> = [
+    { id: 'breathing', label: '呼吸调息', icon: Wind },
+    { id: 'meditation', label: '颂钵声景', icon: Timer },
+    { id: 'rhythm', label: '子午节律', icon: SunMoon },
+    {
+      id: 'programs',
+      label: completedProgramDays.length > 0 ? `7日微课 (${completedProgramDays.length})` : '7日微课',
+      icon: CalendarDays,
+    },
+    { id: 'diagnosis', label: '路径诊断', icon: Compass },
+    {
+      id: 'scenarios',
+      label: `情景修心 (${solvedScenarios.length}/${SCENARIO_QUIZZES.length})`,
+      icon: HelpCircle,
+    },
+  ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-jade)]">
-            <Wind className="h-4 w-4" /> 静心工坊 · 可验证实修场域
+            <Wind className="h-4 w-4" /> 静心工坊 · 具身实修场域
           </div>
           <h1 className="font-serif-editorial text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-            调息 · 静坐 · 路径诊断 · 情景修心
+            调息 · 静坐 · 子午节律 · 7 日微课
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            所有音频均由浏览器 Web Audio 离线合成，完成即刻写入你的个人修学书房打卡。
+            颂钵、木鱼与五轨东方声景均由浏览器 Web Audio 离线合成，完成即刻写入个人书房打卡。
           </p>
         </div>
 
@@ -59,29 +121,21 @@ export const PracticePage: React.FC = () => {
         </div>
       </header>
 
-      {/* 四大功能标签 */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5 sm:grid-cols-4">
-        {[
-          { id: 'breathing' as const, label: '呼吸调息引导', icon: Wind },
-          { id: 'meditation' as const, label: '颂钵静坐计时', icon: Timer },
-          { id: 'diagnosis' as const, label: '修学路径诊断', icon: Compass },
-          {
-            id: 'scenarios' as const,
-            label: `情景修心 (${solvedScenarios.length}/${SCENARIO_QUIZZES.length})`,
-            icon: HelpCircle,
-          },
-        ].map(({ id, label, icon: Icon }) => (
+      {/* 六大功能标签（响应式不折行、不溢出） */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1.5 sm:grid-cols-3 lg:grid-cols-6">
+        {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => switchTab(id)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
+            className={`inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2.5 text-xs font-semibold transition ${
               activeTab === id
                 ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Icon className="h-4 w-4" /> {label}
+            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{label}</span>
           </button>
         ))}
       </div>
@@ -89,6 +143,10 @@ export const PracticePage: React.FC = () => {
       {activeTab === 'breathing' && <BreathingPacer initialPatternId={patternParam} />}
 
       {activeTab === 'meditation' && <MeditationTimer />}
+
+      {activeTab === 'rhythm' && <CircadianMeridianDial onStartPattern={handleStartPattern} />}
+
+      {activeTab === 'programs' && <StructuredPrograms onStartPattern={handleStartPattern} />}
 
       {activeTab === 'diagnosis' && <PathDiagnosisQuiz />}
 
