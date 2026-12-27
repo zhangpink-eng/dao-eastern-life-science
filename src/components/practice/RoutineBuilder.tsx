@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../../services/cloudSync';
+import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -155,6 +159,7 @@ function loadRoutines(): RitualRoutine[] {
 function saveRoutines(routines: RitualRoutine[]): void {
   try {
     localStorage.setItem(ROUTINES_STORAGE_KEY, JSON.stringify(routines));
+    notifyDaoShuLocalMutated();
   } catch {
     // ignore storage errors
   }
@@ -216,6 +221,12 @@ function formatClock(sec: number): string {
 export const RoutineBuilder: React.FC = () => {
   const { addPracticeLog } = usePractice();
   const [routines, setRoutines] = useState<RitualRoutine[]>(() => loadRoutines());
+
+  useEffect(() => {
+    const onHydrated = () => setRoutines(loadRoutines());
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
   const [selectedId, setSelectedId] = useState<string>(() => loadRoutines()[0]?.id ?? DEFAULT_ROUTINES[0].id);
 
   // 执行器状态

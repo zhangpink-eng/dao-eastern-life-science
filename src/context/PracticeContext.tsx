@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { TRADITIONS } from '../data/traditions';
 import { MASTER_MAP } from '../data/masters';
 import { GLOSSARY_MAP } from '../data/glossary';
@@ -12,6 +12,17 @@ import type {
   TraditionId,
 } from '../types/cultivation';
 import type { ConstitutionResult } from '../data/constitution';
+import {
+  clearSyncProfile,
+  createSyncProfile,
+  deleteRemoteDaoShuVault,
+  loadSyncProfile,
+  LOCAL_MUTATED_EVENT,
+  saveSyncProfile,
+  syncDaoShuVault,
+  type SyncProfile,
+  type SyncStatus,
+} from '../services/cloudSync';
 
 export interface PracticeState {
   completedMasters: string[];
@@ -47,6 +58,15 @@ export interface ImportResult {
   message: string;
 }
 
+export interface SyncUIState {
+  status: SyncStatus;
+  spaceName: string;
+  lastSyncedAt: number | null;
+  lastRevision: number;
+  error: string | null;
+  includeAiConfig: boolean;
+}
+
 export interface PracticeContextValue extends PracticeState {
   totalMinutes: number;
   streakDays: number;
@@ -76,6 +96,18 @@ export interface PracticeContextValue extends PracticeState {
   setSearchOpen: (open: boolean) => void;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  syncOpen: boolean;
+  setSyncOpen: (open: boolean) => void;
+  syncState: SyncUIState;
+  connectCloudSync: (
+    spaceName: string,
+    passphrase: string,
+    includeAiConfig: boolean,
+  ) => Promise<ImportResult>;
+  syncCloudNow: () => Promise<ImportResult>;
+  disconnectCloudSync: () => void;
+  setCloudIncludeAiConfig: (enabled: boolean) => void;
+  deleteCloudVault: () => Promise<ImportResult>;
 }
 
 const STORAGE_KEY = 'daoshu_practice_state_v1';
@@ -171,6 +203,28 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+
+  const [syncProfile, setSyncProfile] = useState<SyncProfile | null>(() => loadSyncProfile());
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    loadSyncProfile() ? 'idle' : 'disconnected',
+  );
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const stateRef = useRef<PracticeState>(state);
+  const syncProfileRef = useRef<SyncProfile | null>(syncProfile);
+  const isHydratingRef = useRef(false);
+  const isSyncingRef = useRef(false);
+  const hasMountedRef = useRef(false);
+  const debounceTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    syncProfileRef.current = syncProfile;
+  }, [syncProfile]);
 
   useEffect(() => {
     try {
@@ -186,6 +240,188 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [state]);
 
+  const performSyncWithProfile = useCallback(async (profile: SyncProfile): Promise<ImportResult> => {
+    if (isSyncingRef.current) {
+      return { ok: false, message: '同步正在进行中，请稍候。' };
+    }
+    isSyncingRef.current = true;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const result = await syncDaoShuVault(profile, stateRef.current);
+      const updatedProfile: SyncProfile = {
+        ...profile,
+        lastRevision: result.revision,
+        lastSyncedAt: result.updatedAt,
+      };
+      saveSyncProfile(updatedProfile);
+      setSyncProfile(updatedProfile);
+      syncProfileRef.current = updatedProfile;
+
+      isHydratingRef.current = true;
+      setState(result.mergedPracticeState);
+      stateRef.current = result.mergedPracticeState;
+      window.setTimeout(() => {
+        isHydratingRef.current = false;
+      }, 0);
+
+      setSyncStatus('synced');
+      const aiNote = result.appliedRemoteAiConfig ? '（已同步远端 AI 配置）' : '';
+      return {
+        ok: true,
+        message: result.pushed
+          ? `同步完成（v${result.revision}），全部 8 大档案已无损合并并上传${aiNote}。`
+          : `已是最新（v${result.revision}），已无损拉取并合并云端档案${aiNote}。`,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '云同步失败，请稍后重试。';
+      setSyncStatus('error');
+      setSyncError(msg);
+      return { ok: false, message: msg };
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, []);
+
+  const scheduleDebouncedSync = useCallback(() => {
+    if (isHydratingRef.current) return;
+    if (!syncProfileRef.current) return;
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      if (syncProfileRef.current && !isSyncingRef.current) {
+        void performSyncWithProfile(syncProfileRef.current);
+      }
+    }, 2500);
+  }, [performSyncWithProfile]);
+
+  const connectCloudSync = useCallback(
+    async (
+      spaceName: string,
+      passphrase: string,
+      includeAiConfig: boolean,
+    ): Promise<ImportResult> => {
+      setSyncStatus('syncing');
+      setSyncError(null);
+      try {
+        const profile = await createSyncProfile(spaceName, passphrase, includeAiConfig);
+        const res = await performSyncWithProfile(profile);
+        if (!res.ok) {
+          setSyncStatus('disconnected');
+          setSyncProfile(null);
+          syncProfileRef.current = null;
+          clearSyncProfile();
+        }
+        return res;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '连接云同步失败。';
+        setSyncStatus('disconnected');
+        setSyncError(msg);
+        return { ok: false, message: msg };
+      }
+    },
+    [performSyncWithProfile],
+  );
+
+  const syncCloudNow = useCallback(async (): Promise<ImportResult> => {
+    const profile = syncProfileRef.current;
+    if (!profile) {
+      return { ok: false, message: '尚未连接云同步空间。' };
+    }
+    return performSyncWithProfile(profile);
+  }, [performSyncWithProfile]);
+
+  const disconnectCloudSync = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    clearSyncProfile();
+    setSyncProfile(null);
+    syncProfileRef.current = null;
+    setSyncStatus('disconnected');
+    setSyncError(null);
+  }, []);
+
+  const setCloudIncludeAiConfig = useCallback((enabled: boolean) => {
+    setSyncProfile((prev) => {
+      if (!prev) return null;
+      const next = { ...prev, includeAiConfig: enabled };
+      saveSyncProfile(next);
+      syncProfileRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const deleteCloudVault = useCallback(async (): Promise<ImportResult> => {
+    const profile = syncProfileRef.current;
+    if (!profile) {
+      return { ok: false, message: '尚未连接云同步空间。' };
+    }
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      await deleteRemoteDaoShuVault(profile);
+      clearSyncProfile();
+      setSyncProfile(null);
+      syncProfileRef.current = null;
+      setSyncStatus('disconnected');
+      return { ok: true, message: '已删除云端密文副本并断开本机连接，本地数据完整保留。' };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '删除云端副本失败。';
+      setSyncStatus('error');
+      setSyncError(msg);
+      return { ok: false, message: msg };
+    }
+  }, []);
+
+  // Auto-pull once on mount if connected
+  useEffect(() => {
+    if (syncProfileRef.current) {
+      void performSyncWithProfile(syncProfileRef.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-push debounced 2.5s after PracticeState changes
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    scheduleDebouncedSync();
+  }, [state, scheduleDebouncedSync]);
+
+  // Listen to independent storage components (SRS, Feynman, WeeklyReview, Routines, BioLab, CustomClassics)
+  useEffect(() => {
+    const onLocalMutated = () => scheduleDebouncedSync();
+    window.addEventListener(LOCAL_MUTATED_EVENT, onLocalMutated);
+    return () => {
+      window.removeEventListener(LOCAL_MUTATED_EVENT, onLocalMutated);
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [scheduleDebouncedSync]);
+
+  // Auto-pull when returning to tab if >= 30s since last sync
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      const profile = syncProfileRef.current;
+      if (!profile || isSyncingRef.current) return;
+      const elapsed = Date.now() - (profile.lastSyncedAt ?? 0);
+      if (elapsed >= 30000) {
+        void performSyncWithProfile(profile);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [performSyncWithProfile]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -194,6 +430,7 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else if (e.key === 'Escape') {
         setSearchOpen(false);
         setDrawerOpen(false);
+        setSyncOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -665,6 +902,21 @@ export const PracticeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSearchOpen,
         drawerOpen,
         setDrawerOpen,
+        syncOpen,
+        setSyncOpen,
+        syncState: {
+          status: syncStatus,
+          spaceName: syncProfile?.spaceName ?? '',
+          lastSyncedAt: syncProfile?.lastSyncedAt ?? null,
+          lastRevision: syncProfile?.lastRevision ?? 0,
+          error: syncError,
+          includeAiConfig: syncProfile?.includeAiConfig ?? false,
+        },
+        connectCloudSync,
+        syncCloudNow,
+        disconnectCloudSync,
+        setCloudIncludeAiConfig,
+        deleteCloudVault,
       }}
     >
       {children}

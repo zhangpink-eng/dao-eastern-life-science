@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../services/cloudSync';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -56,6 +60,7 @@ function loadCustomClassics(): ClassicChapter[] {
 function saveCustomClassics(list: ClassicChapter[]): void {
   try {
     localStorage.setItem(CUSTOM_CLASSICS_KEY, JSON.stringify(list));
+    notifyDaoShuLocalMutated();
   } catch {
     // ignore storage errors
   }
@@ -93,6 +98,15 @@ export const ReaderPage: React.FC = () => {
   const [traditionFilter, setTraditionFilter] = useState<TraditionId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'single' | 'split'>(loadViewMode);
+
+  useEffect(() => {
+    const onHydrated = () => {
+      setCustomChapters(loadCustomClassics());
+      setViewMode(loadViewMode());
+    };
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
   const [quizChoice, setQuizChoice] = useState<Record<string, number>>({});
   const [modalOpen, setModalOpen] = useState(false);
   const [aiConfig, setAiConfig] = useState<AiConfig>(loadAiConfig);
@@ -224,6 +238,7 @@ export const ReaderPage: React.FC = () => {
     setViewMode(mode);
     try {
       localStorage.setItem(VIEW_MODE_KEY, mode);
+      notifyDaoShuLocalMutated();
     } catch {
       // ignore storage errors
     }

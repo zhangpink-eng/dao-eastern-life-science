@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../../services/cloudSync';
+import {
   BookMarked,
   BookOpen,
   CheckCircle2,
@@ -113,6 +117,7 @@ function loadSrsStore(): SrsStore {
 function saveSrsStore(store: SrsStore): void {
   try {
     localStorage.setItem(SRS_STORAGE_KEY, JSON.stringify(store));
+    notifyDaoShuLocalMutated();
   } catch {
     // ignore storage quota errors
   }
@@ -185,6 +190,12 @@ function formatNextDueLabel(progress: SrsCardProgress | undefined): string {
 export const SpacedReviewBox: React.FC = () => {
   const { bookmarkedQuotes, bookmarkedTerms, completedClassics } = usePractice();
   const [srsStore, setSrsStore] = useState<SrsStore>(() => loadSrsStore());
+
+  useEffect(() => {
+    const onHydrated = () => setSrsStore(loadSrsStore());
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
   const [flipped, setFlipped] = useState(false);
   const [extraQueueIds, setExtraQueueIds] = useState<string[] | null>(null);
   const [sessionReviewed, setSessionReviewed] = useState(0);

@@ -4,6 +4,7 @@ import { PracticeProvider } from './context/PracticeContext';
 import { Navbar } from './components/layout/Navbar';
 import { GlobalSearchModal } from './components/layout/GlobalSearchModal';
 import { StudyDrawer } from './components/layout/StudyDrawer';
+import { CloudSyncModal } from './components/layout/CloudSyncModal';
 
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
 const TraditionPage = lazy(() =>
@@ -55,7 +56,7 @@ const Footer: React.FC = () => (
       <p>
         佛 · 道 · 儒 · 瑜伽四大传统与现代生命科学互证 ｜ 实修道场 · 旗舰图谱 · 经典细读 · 四教对比 · 跨时空问道 · 雅集共振 · 公案修心 · 个人书房
       </p>
-      <p>纯前端离线可用 · Web Audio 颂钵与调息声景 · 支持 JSON 备份 / Markdown 笔记导出 · 按 ⌘K 随时检索</p>
+      <p>纯前端离线可用 · 端到端加密跨端云同步 · Web Audio 颂钵与调息声景 · 支持 JSON 备份 / Markdown 导出 · 按 ⌘K 随时检索</p>
     </div>
   </footer>
 );
@@ -88,6 +89,7 @@ export const App: React.FC = () => {
           <Footer />
           <GlobalSearchModal />
           <StudyDrawer />
+          <CloudSyncModal />
         </div>
       </HashRouter>
     </PracticeProvider>

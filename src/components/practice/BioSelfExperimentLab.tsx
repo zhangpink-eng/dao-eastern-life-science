@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../../services/cloudSync';
+import {
   Activity,
   AlertTriangle,
   Brain,
@@ -672,6 +676,18 @@ export const BioSelfExperimentLab: React.FC = () => {
   const { addPracticeLog } = usePractice();
   const [tab, setTab] = useState<LabTab>('bpm');
   const [store, setStore] = useState<BioExperimentStore>(() => loadStore());
+  const hasMountedStoreRef = useRef(false);
+  const skipNextNotifyRef = useRef(false);
+
+  // 监听云同步完成事件，刷新本地实验数据
+  useEffect(() => {
+    const onHydrated = () => {
+      skipNextNotifyRef.current = true;
+      setStore(loadStore());
+    };
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
 
   // 持久化 localStorage
   useEffect(() => {
@@ -680,6 +696,15 @@ export const BioSelfExperimentLab: React.FC = () => {
     } catch {
       // ignore quota/private mode errors
     }
+    if (!hasMountedStoreRef.current) {
+      hasMountedStoreRef.current = true;
+      return;
+    }
+    if (skipNextNotifyRef.current) {
+      skipNextNotifyRef.current = false;
+      return;
+    }
+    notifyDaoShuLocalMutated();
   }, [store]);
 
   /* ---------------- 实验 1：调息前后静息心率 Tap-to-Measure ---------------- */

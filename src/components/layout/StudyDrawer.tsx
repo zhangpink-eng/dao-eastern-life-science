@@ -4,9 +4,11 @@ import {
   Bookmark,
   BookMarked,
   CheckCircle2,
+  Cloud,
   Download,
   Flame,
   Quote,
+  RefreshCw,
   Upload,
   Wind,
   X,
@@ -34,6 +36,9 @@ export const StudyDrawer: React.FC = () => {
     toggleQuoteBookmark,
     exportPracticeData,
     importPracticeData,
+    setSyncOpen,
+    syncState,
+    syncCloudNow,
   } = usePractice();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -317,6 +322,42 @@ export const StudyDrawer: React.FC = () => {
 
         {/* JSON 备份/恢复底部栏 */}
         <div className="space-y-2.5 border-t border-[var(--border-color)] bg-[var(--bg-subtle)]/50 px-5 py-4">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+            <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-[var(--text-secondary)]">
+              <Cloud className="h-3.5 w-3.5 shrink-0 text-[var(--accent-jade)]" />
+              <span className="truncate">
+                {syncState.status === 'disconnected'
+                  ? '端到端加密云同步：未连接'
+                  : syncState.status === 'syncing'
+                    ? '云端加密同步中…'
+                    : syncState.status === 'error'
+                      ? '云同步异常'
+                      : `已连：${syncState.spaceName}`}
+              </span>
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {syncState.status !== 'disconnected' && (
+                <button
+                  type="button"
+                  onClick={() => void syncCloudNow()}
+                  className="rounded-lg border border-[var(--border-color)] px-2 py-1 text-[11px] font-medium text-[var(--accent-jade)] hover:border-[var(--accent-jade)]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${syncState.status === 'syncing' ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setSyncOpen(true);
+                }}
+                className="rounded-lg bg-[var(--accent-jade)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+              >
+                {syncState.status === 'disconnected' ? '开启同步' : '管理'}
+              </button>
+            </div>
+          </div>
+
           {notice && (
             <div
               className="rounded-lg border px-3 py-2 text-xs leading-relaxed"

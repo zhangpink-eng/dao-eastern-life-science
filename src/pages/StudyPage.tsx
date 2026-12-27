@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   BookOpenText,
   Brain,
   CalendarCheck2,
+  Cloud,
   Compass,
   Download,
   FileText,
@@ -14,6 +15,7 @@ import {
   LayoutGrid,
   PenLine,
   Quote,
+  RefreshCw,
   Stethoscope,
   Trash2,
   Upload,
@@ -35,6 +37,10 @@ import {
   TCM_PROFILES,
   type DoshaId,
 } from '../data/constitution';
+import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../services/cloudSync';
 import type { ClassicChapter, PracticeSessionLog } from '../types/cultivation';
 
 const CUSTOM_CLASSICS_KEY = 'daoshu_custom_classics_v1';
@@ -109,6 +115,9 @@ export const StudyPage: React.FC = () => {
     exportPracticeData,
     importPracticeData,
     exportNotesMarkdown,
+    setSyncOpen,
+    syncState,
+    syncCloudNow,
   } = usePractice();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -122,6 +131,20 @@ export const StudyPage: React.FC = () => {
       return [];
     }
   });
+
+  useEffect(() => {
+    const onHydrated = () => {
+      try {
+        const raw = localStorage.getItem(CUSTOM_CLASSICS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        setCustomClassics(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
 
   const masterNotes = useMemo(() => Object.entries(notes), [notes]);
   const annotations = useMemo(() => Object.entries(readingAnnotations), [readingAnnotations]);
@@ -169,6 +192,7 @@ export const StudyPage: React.FC = () => {
     setCustomClassics(next);
     try {
       localStorage.setItem(CUSTOM_CLASSICS_KEY, JSON.stringify(next));
+      notifyDaoShuLocalMutated();
     } catch {
       // ignore
     }
@@ -235,6 +259,55 @@ export const StudyPage: React.FC = () => {
           {notice.text}
         </div>
       )}
+
+      {/* Cloud Sync Banner */}
+      <section className="card-editorial flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-jade)_12%,transparent)] text-[var(--accent-jade)]">
+            <Cloud className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[var(--text-primary)]">
+              {syncState.status === 'disconnected'
+                ? '跨设备端到端加密云同步（未连接）'
+                : syncState.status === 'syncing'
+                  ? '正在与云端加密同步…'
+                  : syncState.status === 'error'
+                    ? '云同步出现异常'
+                    : `已连接云端空间：${syncState.spaceName}`}
+            </div>
+            <p className="truncate text-xs text-[var(--text-muted)]">
+              {syncState.status === 'disconnected'
+                ? '输入空间名与口令，自动无损同步全部 8 大档案（进度/周报/闪卡/费曼/早晚课/微实验/自定义经典）。'
+                : syncState.error
+                  ? syncState.error
+                  : syncState.lastSyncedAt
+                    ? `上次同步：${new Date(syncState.lastSyncedAt).toLocaleString('zh-CN')} · 版本 v${syncState.lastRevision}`
+                    : '等待首次同步…'}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {syncState.status !== 'disconnected' && (
+            <button
+              type="button"
+              onClick={() => void syncCloudNow()}
+              disabled={syncState.status === 'syncing'}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)] disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncState.status === 'syncing' ? 'animate-spin' : ''}`} />
+              立即同步
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSyncOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-jade)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+          >
+            {syncState.status === 'disconnected' ? '开启云同步' : '同步设置'}
+          </button>
+        </div>
+      </section>
 
       {/* 核心数据指标 */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">

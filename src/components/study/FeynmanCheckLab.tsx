@@ -1,4 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../../services/cloudSync';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -50,6 +54,7 @@ function loadRecords(): FeynmanRecordsMap {
 function saveRecords(records: FeynmanRecordsMap): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    notifyDaoShuLocalMutated();
   } catch {
     // ignore storage errors
   }
@@ -95,6 +100,12 @@ const FILTER_OPTIONS: { id: TraditionFilter; label: string }[] = [
 
 export const FeynmanCheckLab: React.FC = () => {
   const [records, setRecords] = useState<FeynmanRecordsMap>(() => loadRecords());
+
+  useEffect(() => {
+    const onHydrated = () => setRecords(loadRecords());
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
   const [filter, setFilter] = useState<TraditionFilter>('all');
   const [activeId, setActiveId] = useState<string>(FEYNMAN_PROMPTS[0].id);
   const [draft, setDraft] = useState<string>(() => loadRecords()[FEYNMAN_PROMPTS[0].id]?.answer ?? '');

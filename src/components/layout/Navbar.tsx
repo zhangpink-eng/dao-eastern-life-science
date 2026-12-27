@@ -5,11 +5,13 @@ import {
   BookMarked,
   BookOpenText,
   BookText,
+  Cloud,
   Compass,
   GitCompareArrows,
   Layers,
   MessageSquareQuote,
   Moon,
+  RefreshCw,
   Search,
   Sparkles,
   Sun,
@@ -36,6 +38,8 @@ export const Navbar: React.FC = () => {
     toggleTheme,
     setSearchOpen,
     setDrawerOpen,
+    setSyncOpen,
+    syncState,
     completedMasters,
     bookmarkedMasters,
     bookmarkedTerms,
@@ -97,6 +101,37 @@ export const Navbar: React.FC = () => {
             <kbd className="hidden rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-1 py-0.5 text-[10px] text-[var(--text-muted)] xl:inline">
               ⌘K
             </kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSyncOpen(true)}
+            className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)]"
+            aria-label="跨设备端到端加密云同步"
+            title={
+              syncState.status === 'synced'
+                ? `已同步至云端空间：${syncState.spaceName}`
+                : syncState.status === 'syncing'
+                  ? '正在加密同步…'
+                  : syncState.status === 'error'
+                    ? '云同步异常，点击查看'
+                    : '跨设备端到端加密云同步'
+            }
+          >
+            {syncState.status === 'syncing' ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--accent-indigo)]" />
+            ) : (
+              <Cloud className="h-3.5 w-3.5" />
+            )}
+            {syncState.status === 'synced' && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-jade)]" />
+            )}
+            {syncState.status === 'error' && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-cinnabar)]" />
+            )}
+            {syncState.status === 'idle' && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-amber)]" />
+            )}
           </button>
 
           <button

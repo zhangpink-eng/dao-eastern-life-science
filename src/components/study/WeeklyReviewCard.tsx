@@ -1,4 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  notifyDaoShuLocalMutated,
+  SYNC_HYDRATED_EVENT,
+} from '../../services/cloudSync';
 import {
   Check,
   Copy,
@@ -75,6 +79,7 @@ function saveStoredReview(review: StoredWeeklyReview | null): void {
     } else {
       localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(review));
     }
+    notifyDaoShuLocalMutated();
   } catch {
     // ignore storage errors
   }
@@ -368,6 +373,12 @@ export const WeeklyReviewCard: React.FC = () => {
   const [aiConfig, setAiConfig] = useState<AiConfig>(loadAiConfig);
   const [configOpen, setConfigOpen] = useState(false);
   const [review, setReview] = useState<StoredWeeklyReview | null>(loadStoredReview);
+
+  useEffect(() => {
+    const onHydrated = () => setReview(loadStoredReview());
+    window.addEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+    return () => window.removeEventListener(SYNC_HYDRATED_EVENT, onHydrated);
+  }, []);
   const [loadingAi, setLoadingAi] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
