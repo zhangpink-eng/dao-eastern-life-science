@@ -477,7 +477,7 @@ ${excerptForPrompt}
           },
           { role: 'user', content: prompt },
         ],
-        { jsonMode: true },
+        { maxTokens: 8192, autoContinue: false, jsonMode: true },
       );
 
       const parsed = parseLlmJsonObject(raw);

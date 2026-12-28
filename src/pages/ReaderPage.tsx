@@ -472,7 +472,7 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
           { role: 'system', content: '你是精通佛道儒瑜伽典籍与现代神经科学的导师，只输出严格 JSON。' },
           { role: 'user', content: prompt },
         ],
-        { jsonMode: true },
+        { maxTokens: 8192, autoContinue: false, jsonMode: true },
       );
 
       const parsed = parseLlmJsonObject(raw) as Partial<ClassicChapter>;
