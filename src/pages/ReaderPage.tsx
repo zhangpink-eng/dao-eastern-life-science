@@ -31,6 +31,7 @@ import {
   loadAiConfig,
   type AiConfig,
 } from '../services/aiClient';
+import { parseLlmJsonObject } from '../services/jsonRepair';
 import { playWoodenFish } from '../services/soundEngine';
 import { AiConfigModal } from '../components/ai/AiConfigModal';
 import type { ClassicChapter, TraditionId } from '../types/cultivation';
@@ -423,7 +424,7 @@ export const ReaderPage: React.FC = () => {
 ${formOriginal.trim() ? `用户提供原文：\n${formOriginal.trim()}` : '请选取该章节最具代表性的 2 段经典原文。'}
 ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
 
-严格只输出合法 JSON 对象（不要加 markdown 代码块），结构如下：
+严格只输出合法 JSON 对象（不要加 markdown 代码块；JSON 字符串值内禁止出现未转义换行符，如需换行请使用 \\n），结构如下：
 {
   "intro": "导读概述（80字内）",
   "period": "成书年代",
@@ -446,17 +447,16 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
     }
   ]
 }`;
-      const raw = await callChatCompletion(aiConfig, [
-        { role: 'system', content: '你是精通佛道儒瑜伽典籍与现代神经科学的导师，只输出严格 JSON。' },
-        { role: 'user', content: prompt },
-      ]);
+      const raw = await callChatCompletion(
+        aiConfig,
+        [
+          { role: 'system', content: '你是精通佛道儒瑜伽典籍与现代神经科学的导师，只输出严格 JSON。' },
+          { role: 'user', content: prompt },
+        ],
+        { jsonMode: true },
+      );
 
-      const cleaned = raw
-        .trim()
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/\s*```$/i, '');
-      const parsed = JSON.parse(cleaned) as Partial<ClassicChapter>;
+      const parsed = parseLlmJsonObject(raw) as Partial<ClassicChapter>;
 
       const generatedChapter: ClassicChapter = {
         id: newId,
