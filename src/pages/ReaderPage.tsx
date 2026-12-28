@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Columns2,
   KeyRound,
+  Library,
   PenLine,
   Play,
   Plus,
@@ -34,6 +35,8 @@ import {
 import { parseLlmJsonObject } from '../services/jsonRepair';
 import { playWoodenFish } from '../services/soundEngine';
 import { AiConfigModal } from '../components/ai/AiConfigModal';
+import { EbookImportModal } from '../components/reading/EbookImportModal';
+import { listEbooks } from '../services/ebookParser';
 import type { ClassicChapter, TraditionId } from '../types/cultivation';
 
 const CUSTOM_CLASSICS_KEY = 'daoshu_custom_classics_v1';
@@ -110,8 +113,24 @@ export const ReaderPage: React.FC = () => {
   }, []);
   const [quizChoice, setQuizChoice] = useState<Record<string, number>>({});
   const [modalOpen, setModalOpen] = useState(false);
+  const [ebookModalOpen, setEbookModalOpen] = useState(false);
+  const [ebookCount, setEbookCount] = useState(0);
   const [aiConfig, setAiConfig] = useState<AiConfig>(loadAiConfig);
   const [configOpen, setConfigOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    listEbooks()
+      .then((list) => {
+        if (active) setEbookCount(list.length);
+      })
+      .catch(() => {
+        // ignore IDB errors on initial mount
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // 离线语音朗诵状态
   const speechSupported = useMemo(
@@ -524,6 +543,18 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-indigo)] hover:text-[var(--accent-indigo)]"
           >
             <KeyRound className="h-3.5 w-3.5" /> {isAiConfigured(aiConfig) ? 'AI 已就绪' : '配置 AI'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEbookModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-jade)]/45 bg-[color-mix(in_srgb,var(--accent-jade)_10%,var(--bg-surface))] px-3.5 py-2 text-xs font-semibold text-[var(--accent-jade)] transition hover:bg-[color-mix(in_srgb,var(--accent-jade)_16%,var(--bg-surface))]"
+          >
+            <Library className="h-3.5 w-3.5" /> 导入整本电子书
+            {ebookCount > 0 && (
+              <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-jade)] px-1 text-[10px] font-bold tabular-nums text-[#FFFDF8]">
+                {ebookCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1211,6 +1242,20 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
           </div>
         </div>
       )}
+
+      <EbookImportModal
+        open={ebookModalOpen}
+        onClose={() => setEbookModalOpen(false)}
+        aiConfig={aiConfig}
+        onOpenAiConfig={() => setConfigOpen(true)}
+        onBooksChange={setEbookCount}
+        onChapterCreated={(chapter) => {
+          const next = [chapter, ...customChapters];
+          setCustomChapters(next);
+          saveCustomClassics(next);
+          navigate(`/reader/${chapter.id}`);
+        }}
+      />
 
       <AiConfigModal
         open={configOpen}
