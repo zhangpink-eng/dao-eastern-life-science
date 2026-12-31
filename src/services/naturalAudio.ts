@@ -92,7 +92,7 @@ export const naturalAudio = createNaturalAudioEngine({
   defaultBgmVolume: 0.36,
   suggestSceneForPath: suggestBgmForPath,
   staticVoiceResolver: (id: string) => {
-    const cleanId = id.replace(/^(guided|rx_preview|rx)::/, '');
+    const cleanId = id.replace(/^(guided|rx_preview|rx|mv)::/, '');
     return STATIC_VOICE_IDS.has(cleanId) ? `./audio/voice/${cleanId}.mp3` : null;
   },
 });
