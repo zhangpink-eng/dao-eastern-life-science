@@ -9,7 +9,9 @@ import {
   Send,
   Sparkles,
   Users,
+  Volume2,
 } from 'lucide-react';
+import { naturalAudio } from '../services/naturalAudio';
 import { DIALOGUE_SCRIPTS } from '../data/dialogues';
 import { MASTER_MAP, MASTERS } from '../data/masters';
 import { TRADITION_MAP } from '../data/traditions';
@@ -264,18 +266,34 @@ export const DialoguePage: React.FC = () => {
                           className="animate-fade-up rounded-2xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 sm:p-5"
                           style={{ borderLeft: `4px solid var(${accent})` }}
                         >
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="font-serif-editorial text-sm font-bold"
-                              style={{ color: `var(${accent})` }}
-                            >
-                              {turn.speakerName}
-                            </span>
-                            {turn.traditionId && TRADITION_MAP[turn.traditionId] && (
-                              <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
-                                {TRADITION_MAP[turn.traditionId].shortName}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="font-serif-editorial text-sm font-bold"
+                                style={{ color: `var(${accent})` }}
+                              >
+                                {turn.speakerName}
                               </span>
-                            )}
+                              {turn.traditionId && TRADITION_MAP[turn.traditionId] && (
+                                <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                                  {TRADITION_MAP[turn.traditionId].shortName}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void naturalAudio.speak(
+                                  `dialogue::${activeScript.id}::${idx}`,
+                                  `${turn.speakerName}说：${turn.text}`,
+                                  { cadence: 'dialogue' },
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--text-muted)] hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)]"
+                              title="自然人声朗读"
+                            >
+                              <Volume2 className="h-3 w-3" /> 朗读
+                            </button>
                           </div>
                           <p className="mt-2 text-sm leading-relaxed text-[var(--text-primary)]">
                             {turn.text}
@@ -449,11 +467,27 @@ export const DialoguePage: React.FC = () => {
                     style={!isUser ? { borderLeft: `3px solid var(${accent})` } : undefined}
                   >
                     {!isUser && (
-                      <div
-                        className="font-serif-editorial mb-1 text-xs font-bold"
-                        style={{ color: `var(${accent})` }}
-                      >
-                        {msg.speakerName}
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span
+                          className="font-serif-editorial text-xs font-bold"
+                          style={{ color: `var(${accent})` }}
+                        >
+                          {msg.speakerName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void naturalAudio.speak(
+                              `live::${msg.id}`,
+                              `${msg.speakerName}答：${msg.text}`,
+                              { cadence: 'dialogue' },
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-2 py-0.5 text-[10px] text-[var(--text-muted)] hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)]"
+                          title="自然人声朗读"
+                        >
+                          <Volume2 className="h-3 w-3" /> 朗读
+                        </button>
                       </div>
                     )}
                     <div className="whitespace-pre-wrap">{msg.text}</div>

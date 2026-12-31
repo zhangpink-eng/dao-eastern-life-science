@@ -7,7 +7,9 @@ import {
   MessageSquareQuote,
   RotateCcw,
   Sparkles,
+  Volume2,
 } from 'lucide-react';
+import { naturalAudio } from '../../services/naturalAudio';
 import { KOAN_CASES, type KoanCase, type KoanStance } from '../../data/koans';
 import { TRADITION_MAP } from '../../data/traditions';
 import { usePractice } from '../../context/PracticeContext';
@@ -189,13 +191,28 @@ export const KoanTheater: React.FC = () => {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleResetCase}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent-jade)] hover:text-[var(--text-primary)]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> 重参此案
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void naturalAudio.speak(
+                  `koan::${activeCase.id}`,
+                  `${activeCase.title}。${activeCase.scene}`,
+                  { cadence: 'dialogue' },
+                );
+              }}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--accent-amber)]/45 bg-[color-mix(in_srgb,var(--accent-amber)_10%,var(--bg-surface))] px-3 py-1.5 text-xs font-semibold text-[var(--accent-amber)] transition hover:border-[var(--accent-amber)]"
+            >
+              <Volume2 className="h-3.5 w-3.5" /> 听公案
+            </button>
+            <button
+              type="button"
+              onClick={handleResetCase}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent-jade)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> 重参此案
+            </button>
+          </div>
         </header>
 
         {/* 典故场景 */}

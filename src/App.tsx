@@ -56,7 +56,7 @@ const Footer: React.FC = () => (
       <p>
         佛 · 道 · 儒 · 瑜伽四大传统与现代生命科学互证 ｜ 实修道场 · 旗舰图谱 · 经典细读 · 四教对比 · 跨时空问道 · 雅集共振 · 公案修心 · 个人书房
       </p>
-      <p>纯前端离线可用 · 端到端加密跨端云同步 · Web Audio 颂钵与调息声景 · 支持 JSON 备份 / Markdown 导出 · 按 ⌘K 随时检索</p>
+      <p>纯前端离线可用 · Flow Music 东方实录音景与自然人声 · 端到端加密跨端云同步 · 颂钵木鱼调息提示 · 支持 JSON / Markdown 导出 · 按 ⌘K 随时检索</p>
     </div>
   </footer>
 );
@@ -75,6 +75,7 @@ export const App: React.FC = () => {
                 <Route path="/master/:id" element={<MasterPage />} />
                 <Route path="/models" element={<ModelsPage />} />
                 <Route path="/practice" element={<PracticePage />} />
+                <Route path="/sandbox" element={<PracticePage defaultTab="sandbox" />} />
                 <Route path="/compare" element={<ComparePage />} />
                 <Route path="/reader" element={<ReaderPage />} />
                 <Route path="/reader/:id" element={<ReaderPage />} />

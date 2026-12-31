@@ -34,6 +34,13 @@ import {
 } from '../services/aiClient';
 import { parseLlmJsonObject } from '../services/jsonRepair';
 import { playWoodenFish } from '../services/soundEngine';
+import {
+  getAudioSnapshot,
+  naturalAudio,
+  subscribeAudioState,
+  type DaoAudioSnapshot,
+} from '../services/naturalAudio';
+import { CLASSIC_PRACTICE_LINK_MAP } from '../data/classicPracticeLinks';
 import { AiConfigModal } from '../components/ai/AiConfigModal';
 import { EbookImportModal } from '../components/reading/EbookImportModal';
 import { listEbooks } from '../services/ebookParser';
@@ -76,16 +83,6 @@ function loadViewMode(): 'single' | 'split' {
   } catch {
     return 'single';
   }
-}
-
-function pickChineseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  if (voices.length === 0) return null;
-  const exactZhCn = voices.find((v) => v.lang.toLowerCase() === 'zh-cn');
-  if (exactZhCn) return exactZhCn;
-  const startsZhCn = voices.find((v) => v.lang.toLowerCase().startsWith('zh-cn'));
-  if (startsZhCn) return startsZhCn;
-  const anyZh = voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
-  return anyZh ?? null;
 }
 
 export const ReaderPage: React.FC = () => {
@@ -132,14 +129,12 @@ export const ReaderPage: React.FC = () => {
     };
   }, []);
 
-  // 离线语音朗诵状态
-  const speechSupported = useMemo(
-    () =>
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof SpeechSynthesisUtterance !== 'undefined',
-    [],
-  );
+  // 自然人声朗诵状态（接入 unified naturalAudio）
+  const [audioSnap, setAudioSnap] = useState<DaoAudioSnapshot>(() => getAudioSnapshot());
+  useEffect(() => {
+    return subscribeAudioState(() => setAudioSnap(getAudioSnapshot()));
+  }, []);
+  const speechSupported = audioSnap.speechSupported;
   const [speechRate, setSpeechRate] = useState<SpeechRateOption>(0.9);
   const [woodblockEnabled, setWoodblockEnabled] = useState(true);
   const [readingPassageId, setReadingPassageId] = useState<string | null>(null);
@@ -150,7 +145,6 @@ export const ReaderPage: React.FC = () => {
   const woodblockRef = useRef<boolean>(woodblockEnabled);
   const sessionTokenRef = useRef(0);
   const pendingTimerRef = useRef<number | null>(null);
-  const zhVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
 
   useEffect(() => {
     speechRateRef.current = speechRate;
@@ -159,22 +153,6 @@ export const ReaderPage: React.FC = () => {
   useEffect(() => {
     woodblockRef.current = woodblockEnabled;
   }, [woodblockEnabled]);
-
-  useEffect(() => {
-    if (!speechSupported) return;
-    const syncVoices = () => {
-      try {
-        zhVoiceRef.current = pickChineseVoice(window.speechSynthesis.getVoices());
-      } catch {
-        zhVoiceRef.current = null;
-      }
-    };
-    syncVoices();
-    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
-    return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
-    };
-  }, [speechSupported]);
 
   // 扩展弹窗表单状态
   const [formWork, setFormWork] = useState('');
@@ -221,16 +199,10 @@ export const ReaderPage: React.FC = () => {
       window.clearTimeout(pendingTimerRef.current);
       pendingTimerRef.current = null;
     }
-    if (speechSupported) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore cancel errors
-      }
-    }
+    naturalAudio.stopNarration();
     setReadingPassageId(null);
     setReadingChapterMode(false);
-  }, [speechSupported]);
+  }, []);
 
   // 切换章节或卸载时自动停止朗诵
   useEffect(() => {
@@ -295,52 +267,28 @@ export const ReaderPage: React.FC = () => {
 
         const beginUtterance = () => {
           if (sessionTokenRef.current !== token) return;
-          const utterance = new SpeechSynthesisUtterance(passage.original);
-          utterance.lang = 'zh-CN';
-          utterance.rate = speechRateRef.current;
-          utterance.pitch = 1.0;
-
-          const voice =
-            zhVoiceRef.current ?? pickChineseVoice(window.speechSynthesis.getVoices());
-          if (voice) {
-            utterance.voice = voice;
-            utterance.lang = voice.lang || 'zh-CN';
-          }
-
-          utterance.onend = () => {
-            if (sessionTokenRef.current !== token) return;
-            if (continueChapter && idx + 1 < list.length) {
-              if (woodblockRef.current) {
-                playWoodenFish({ pitch: 520, volume: 0.2 });
+          void naturalAudio.playNarration(`reader::${passage.id}`, passage.original, {
+            cadence: 'reading',
+            rate: speechRateRef.current,
+            onEnded: () => {
+              if (sessionTokenRef.current !== token) return;
+              if (continueChapter && idx + 1 < list.length) {
+                if (woodblockRef.current) {
+                  playWoodenFish({ pitch: 520, volume: 0.2 });
+                }
+                pendingTimerRef.current = window.setTimeout(() => {
+                  pendingTimerRef.current = null;
+                  speakAt(idx + 1);
+                }, 750);
+              } else {
+                if (woodblockRef.current) {
+                  playWoodenFish({ pitch: 480, volume: 0.2 });
+                }
+                setReadingPassageId(null);
+                setReadingChapterMode(false);
               }
-              pendingTimerRef.current = window.setTimeout(() => {
-                pendingTimerRef.current = null;
-                speakAt(idx + 1);
-              }, 750);
-            } else {
-              if (woodblockRef.current) {
-                playWoodenFish({ pitch: 480, volume: 0.2 });
-              }
-              setReadingPassageId(null);
-              setReadingChapterMode(false);
-            }
-          };
-
-          utterance.onerror = (ev) => {
-            if (sessionTokenRef.current !== token) return;
-            if (ev.error === 'canceled' || ev.error === 'interrupted') return;
-            setSpeechNotice('朗诵被中断或未找到可用中文语音包，可尝试切换语速或浏览器重试。');
-            setReadingPassageId(null);
-            setReadingChapterMode(false);
-          };
-
-          try {
-            window.speechSynthesis.speak(utterance);
-          } catch {
-            setSpeechNotice('无法启动语音朗诵，请确认浏览器允许音频播放。');
-            setReadingPassageId(null);
-            setReadingChapterMode(false);
-          }
+            },
+          });
         };
 
         if (woodblockRef.current) {
@@ -741,6 +689,36 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                 <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                   {activeChapter.intro}
                 </p>
+
+                {/* V5.0 即刻体证：经典 ↔ 实修 ↔ 雅集 ↔ 排雷沙盒直达 */}
+                {(() => {
+                  const linkInfo = CLASSIC_PRACTICE_LINK_MAP[activeChapter.id];
+                  if (!linkInfo) return null;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--accent-jade)]/35 bg-[color-mix(in_srgb,var(--accent-jade)_7%,var(--bg-surface))] px-4 py-3 text-xs">
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-[var(--accent-jade)]">
+                          即刻体证 · 把这一章落到身心上
+                        </div>
+                        <p className="text-[11px] text-[var(--text-secondary)]">{linkInfo.insight}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Link
+                          to={linkInfo.practice.to}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[var(--accent-jade)] px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-92"
+                        >
+                          {linkInfo.practice.label}
+                        </Link>
+                        <Link
+                          to={linkInfo.secondary.to}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent-amber)]"
+                        >
+                          {linkInfo.secondary.label}
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* 阅读工具条：单/双栏对照 + 离线语音朗诵控制 */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-color)] pt-3.5">

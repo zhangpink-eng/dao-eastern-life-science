@@ -26,6 +26,13 @@ export default defineConfig({
           ) {
             return 'data-classics';
           }
+          if (
+            id.includes('/src/data/practiceSandbox') ||
+            id.includes('/src/data/instantPrescription') ||
+            id.includes('/src/data/classicPracticeLinks')
+          ) {
+            return 'data-sandbox';
+          }
           if (id.includes('/src/data/glossary')) return 'data-glossary';
         },
       },

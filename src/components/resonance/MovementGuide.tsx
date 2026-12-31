@@ -14,8 +14,10 @@ import {
   VolumeX,
   Wind,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { MOVEMENT_PRACTICES, type MovementPractice } from '../../data/resonanceArt';
 import { playSingingBowl, playWoodenFish } from '../../services/soundEngine';
+import { naturalAudio } from '../../services/naturalAudio';
 import { usePractice } from '../../context/PracticeContext';
 
 const PACE_OPTIONS = [
@@ -25,33 +27,11 @@ const PACE_OPTIONS = [
 ] as const;
 
 function cancelSpeechSafely(): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // ignore speech cancel errors
-  }
+  naturalAudio.stopNarration();
 }
 
 function speakStepCue(text: string): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'zh-CN';
-    utterance.rate = 0.92;
-    utterance.pitch = 0.98;
-    const voices = window.speechSynthesis.getVoices();
-    const zhVoice =
-      voices.find((v) => v.lang.toLowerCase().includes('zh-cn')) ??
-      voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
-    if (zhVoice) {
-      utterance.voice = zhVoice;
-    }
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    // silently ignore environments without Chinese voice packs
-  }
+  void naturalAudio.playNarration('movement-coach-cue', text, { cadence: 'meditative' });
 }
 
 function getBreathCoachPrompt(breath: string, progress: number): string {
@@ -396,7 +376,12 @@ const PoseIllustration: React.FC<{
 
 export const MovementGuide: React.FC = () => {
   const { addPracticeLog } = usePractice();
-  const [selectedId, setSelectedId] = useState<string>(MOVEMENT_PRACTICES[0]?.id ?? '');
+  const [searchParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    const param = searchParams.get('move');
+    if (param && MOVEMENT_PRACTICES.some((p) => p.id === param)) return param;
+    return MOVEMENT_PRACTICES[0]?.id ?? '';
+  });
   const [stepIdx, setStepIdx] = useState(0);
 
   // 实时节奏跟练教练模式状态
@@ -404,7 +389,7 @@ export const MovementGuide: React.FC = () => {
   const [coachFinished, setCoachFinished] = useState(false);
   const [paceSeconds, setPaceSeconds] = useState<number>(10);
   const [stepElapsedSec, setStepElapsedSec] = useState(0);
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [fishEnabled, setFishEnabled] = useState(true);
   const [coachLogged, setCoachLogged] = useState(false);
 

@@ -32,7 +32,18 @@ import {
   soundscapeEngine,
   SOUNDSCAPE_PRESETS,
 } from '../../services/soundEngine';
+import {
+  DAO_BGM_SCENES,
+  getAudioSnapshot,
+  mapSoundscapePresetToBgm,
+  naturalAudio,
+  subscribeAudioState,
+  type DaoAudioSnapshot,
+  type DaoBgmSceneId,
+} from '../../services/naturalAudio';
 import { usePractice } from '../../context/PracticeContext';
+import { Link, useSearchParams } from 'react-router-dom';
+import { getClassicLinksForSession } from '../../data/classicPracticeLinks';
 
 type PlaybackSpeed = 1 | 3;
 
@@ -59,26 +70,15 @@ function getTraditionLabel(traditionId: GuidedSession['traditionId']): string {
 }
 
 function getSoundscapeName(presetId: string): string {
+  if (presetId.startsWith('bgm:')) {
+    const id = presetId.slice(4) as DaoBgmSceneId;
+    return DAO_BGM_SCENES.find((s) => s.id === id)?.shortLabel ?? '空山古琴';
+  }
   return SOUNDSCAPE_PRESETS.find((p) => p.id === presetId)?.name ?? '松风听溪';
 }
 
-function pickChineseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  if (!Array.isArray(voices) || voices.length === 0) return null;
-  const exactZhCn = voices.find((v) => v.lang.toLowerCase() === 'zh-cn');
-  if (exactZhCn) return exactZhCn;
-  const startsZhCn = voices.find((v) => v.lang.toLowerCase().startsWith('zh-cn'));
-  if (startsZhCn) return startsZhCn;
-  const anyZh = voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
-  return anyZh ?? null;
-}
-
 function safeCancelSpeech(): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // ignore speech cancel errors on restricted environments
-  }
+  naturalAudio.stopNarration();
 }
 
 function triggerSegmentCue(cueType: GuidedSegment['cueType']): void {
@@ -103,11 +103,19 @@ function triggerSegmentCue(cueType: GuidedSegment['cueType']): void {
 
 export const GuidedSessionPlayer: React.FC = () => {
   const { addPracticeLog } = usePractice();
+  const [searchParams] = useSearchParams();
   const playerTopRef = useRef<HTMLDivElement | null>(null);
+  const [audioSnap, setAudioSnap] = useState<DaoAudioSnapshot>(() => getAudioSnapshot());
 
-  const [selectedSessionId, setSelectedSessionId] = useState<string>(
-    () => GUIDED_SESSIONS[0]?.id ?? '',
-  );
+  useEffect(() => {
+    return subscribeAudioState(() => setAudioSnap(getAudioSnapshot()));
+  }, []);
+
+  const [selectedSessionId, setSelectedSessionId] = useState<string>(() => {
+    const param = searchParams.get('session');
+    if (param && GUIDED_SESSIONS.some((s) => s.id === param)) return param;
+    return GUIDED_SESSIONS[0]?.id ?? '';
+  });
   const [segmentIndex, setSegmentIndex] = useState(0);
   const [segmentElapsed, setSegmentElapsed] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -117,27 +125,23 @@ export const GuidedSessionPlayer: React.FC = () => {
   const [showScript, setShowScript] = useState(true);
   const [showSegmentList, setShowSegmentList] = useState(false);
 
-  // Audio controls
+  // Audio controls — default to real Flow Music Eastern BGM
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [cueEnabled, setCueEnabled] = useState(true);
   const [soundscapeEnabled, setSoundscapeEnabled] = useState(true);
-  const [activeSoundscapeId, setActiveSoundscapeId] = useState<string>(
-    () => GUIDED_SESSIONS[0]?.recommendedSoundscape ?? SOUNDSCAPE_PRESETS[0]?.id ?? 'pine-stream',
-  );
+  const [activeSoundscapeId, setActiveSoundscapeId] = useState<string>(() => {
+    const param = searchParams.get('session');
+    const found = param ? GUIDED_SESSIONS.find((s) => s.id === param) : GUIDED_SESSIONS[0];
+    const preset = found?.recommendedSoundscape ?? 'pine-stream';
+    return `bgm:${mapSoundscapePresetToBgm(preset)}`;
+  });
 
   // Completion log
   const [reflection, setReflection] = useState('');
   const [logged, setLogged] = useState(false);
 
-  const speechSupported = useMemo(
-    () =>
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof SpeechSynthesisUtterance !== 'undefined',
-    [],
-  );
+  const speechSupported = audioSnap.speechSupported;
 
-  const zhVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const speechTimerRef = useRef<number | null>(null);
   const lastAnnouncedKeyRef = useRef<string>('');
   const startBellPlayedRef = useRef(false);
@@ -206,32 +210,18 @@ export const GuidedSessionPlayer: React.FC = () => {
     clearSpeechTimer();
     safeCancelSpeech();
     soundscapeEngine.stopAll();
+    naturalAudio.pauseBgm();
   }, [clearSpeechTimer]);
 
-  // Preload Chinese voice if browser supports speechSynthesis
-  useEffect(() => {
-    if (!speechSupported) return;
-    const syncVoices = () => {
-      try {
-        zhVoiceRef.current = pickChineseVoice(window.speechSynthesis.getVoices());
-      } catch {
-        zhVoiceRef.current = null;
-      }
-    };
-    syncVoices();
-    try {
-      window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
-    } catch {
-      // ignore
+  const applySessionAmbient = useCallback((id: string) => {
+    if (id.startsWith('bgm:')) {
+      soundscapeEngine.stopAll();
+      void naturalAudio.playBgm(id.slice(4) as DaoBgmSceneId);
+    } else {
+      naturalAudio.pauseBgm();
+      soundscapeEngine.applyPreset(id);
     }
-    return () => {
-      try {
-        window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
-      } catch {
-        // ignore
-      }
-    };
-  }, [speechSupported]);
+  }, []);
 
   const speakSegmentScript = useCallback(
     (seg: GuidedSegment | undefined, delayMs = 240) => {
@@ -241,19 +231,10 @@ export const GuidedSessionPlayer: React.FC = () => {
 
       speechTimerRef.current = window.setTimeout(() => {
         if (!voiceEnabledRef.current || !speechSupported) return;
-        try {
-          const utterance = new SpeechSynthesisUtterance(seg.spokenScript);
-          utterance.lang = 'zh-CN';
-          utterance.rate = speedRef.current === 1 ? 0.85 : 1.15;
-          utterance.pitch = 0.96;
-          utterance.volume = 0.92;
-          const voice =
-            zhVoiceRef.current ?? pickChineseVoice(window.speechSynthesis.getVoices());
-          if (voice) utterance.voice = voice;
-          window.speechSynthesis.speak(utterance);
-        } catch {
-          // silently degrade to subtitle-only mode
-        }
+        void naturalAudio.playNarration(`guided::${seg.id}`, seg.spokenScript, {
+          cadence: 'meditative',
+          rate: speedRef.current === 1 ? undefined : 1.15,
+        });
       }, delayMs);
     },
     [clearSpeechTimer, speechSupported],
@@ -300,15 +281,16 @@ export const GuidedSessionPlayer: React.FC = () => {
     };
   }, [stopAllMedia]);
 
-  // Keep soundscape in sync with toggle / preset while playing
+  // Keep soundscape / Flow Music BGM in sync with toggle / preset while playing
   useEffect(() => {
     if (!isPlaying || isCompleted) return;
     if (soundscapeEnabled) {
-      soundscapeEngine.applyPreset(activeSoundscapeId);
+      applySessionAmbient(activeSoundscapeId);
     } else {
       soundscapeEngine.stopAll();
+      naturalAudio.pauseBgm();
     }
-  }, [isPlaying, isCompleted, soundscapeEnabled, activeSoundscapeId]);
+  }, [isPlaying, isCompleted, soundscapeEnabled, activeSoundscapeId, applySessionAmbient]);
 
   // Only cancel/resume speech when the voice toggle itself changes, avoiding
   // overriding the deliberate delay after a singing bowl cue on segment start.
@@ -378,6 +360,7 @@ export const GuidedSessionPlayer: React.FC = () => {
         clearSpeechTimer();
         safeCancelSpeech();
         soundscapeEngine.stopAll();
+        naturalAudio.pauseBgm();
         if (cueEnabledRef.current) {
           playSessionBell('end', 0.3);
         }
@@ -390,6 +373,7 @@ export const GuidedSessionPlayer: React.FC = () => {
   const selectSession = useCallback(
     (session: GuidedSession, autoStart = false) => {
       stopAllMedia();
+      const mappedBgm = `bgm:${mapSoundscapePresetToBgm(session.recommendedSoundscape)}`;
       setSelectedSessionId(session.id);
       setSegmentIndex(0);
       setSegmentElapsed(0);
@@ -398,14 +382,14 @@ export const GuidedSessionPlayer: React.FC = () => {
       setIsCompleted(false);
       setLogged(false);
       setReflection('');
-      setActiveSoundscapeId(session.recommendedSoundscape);
+      setActiveSoundscapeId(mappedBgm);
       lastAnnouncedKeyRef.current = '';
       startBellPlayedRef.current = false;
 
       if (autoStart) {
         setIsPlaying(true);
         if (soundscapeEnabledRef.current) {
-          soundscapeEngine.applyPreset(session.recommendedSoundscape);
+          applySessionAmbient(mappedBgm);
         }
         startBellPlayedRef.current = true;
         announceSegment(session.id, 0, session.segments[0], true);
@@ -417,7 +401,7 @@ export const GuidedSessionPlayer: React.FC = () => {
         playerTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 40);
     },
-    [stopAllMedia, announceSegment],
+    [stopAllMedia, announceSegment, applySessionAmbient],
   );
 
   const handleTogglePlay = () => {
@@ -432,12 +416,13 @@ export const GuidedSessionPlayer: React.FC = () => {
       clearSpeechTimer();
       safeCancelSpeech();
       soundscapeEngine.stopAll();
+      naturalAudio.pauseBgm();
       return;
     }
 
     setIsPlaying(true);
     if (soundscapeEnabledRef.current) {
-      soundscapeEngine.applyPreset(activeSoundscapeRef.current);
+      applySessionAmbient(activeSoundscapeRef.current);
     }
 
     if (!startBellPlayedRef.current && segmentIndex === 0 && segmentElapsed < 0.2) {
@@ -462,7 +447,7 @@ export const GuidedSessionPlayer: React.FC = () => {
     startBellPlayedRef.current = true;
     setIsPlaying(true);
     if (soundscapeEnabledRef.current) {
-      soundscapeEngine.applyPreset(activeSoundscapeRef.current);
+      applySessionAmbient(activeSoundscapeRef.current);
     }
     announceSegment(activeSession.id, 0, activeSession.segments[0], true);
   };
@@ -968,7 +953,7 @@ export const GuidedSessionPlayer: React.FC = () => {
                 }`}
                 title={
                   speechSupported
-                    ? '开启/关闭中文语音引导（0.85x 朗读）'
+                    ? `自然人声导引（当前：${audioSnap.activeVoiceLabel} · 禅修呼吸断句）`
                     : '当前环境不支持语音合成，已静默降级为纯字幕模式'
                 }
               >
@@ -977,7 +962,13 @@ export const GuidedSessionPlayer: React.FC = () => {
                 ) : (
                   <MicOff className="h-3.5 w-3.5" />
                 )}
-                <span>{speechSupported ? (voiceEnabled ? '语音开' : '语音关') : '纯字幕模式'}</span>
+                <span>
+                  {speechSupported
+                    ? voiceEnabled
+                      ? `自然人声开${audioSnap.activeVoiceTier === 'cloud' ? ' · 云端' : audioSnap.activeVoiceTier === 'neural' ? ' · 神经' : ''}`
+                      : '人声关'
+                    : '纯字幕模式'}
+                </span>
               </button>
 
               {/* 阶段提示音开关 */}
@@ -1031,17 +1022,44 @@ export const GuidedSessionPlayer: React.FC = () => {
                     : 'border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                 }`}
               >
-                {SOUNDSCAPE_PRESETS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.name}
-                    {preset.id === activeSession.recommendedSoundscape ? '（推荐）' : ''}
-                  </option>
-                ))}
+                <optgroup label="Flow Music 东方实录音景（推荐）">
+                  {DAO_BGM_SCENES.map((bgm) => (
+                    <option key={bgm.id} value={`bgm:${bgm.id}`}>
+                      实录 · {bgm.shortLabel}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="离线五轨环境白噪">
+                  {SOUNDSCAPE_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      合成 · {preset.name}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
           </div>
 
           {/* 分段目录抽屉 */}
+          {(() => {
+            const linkedClassics = getClassicLinksForSession(activeSession.id);
+            if (linkedClassics.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                <span className={mutedText}>关联原典细读：</span>
+                {linkedClassics.map((c) => (
+                  <Link
+                    key={c.classicId}
+                    to={`/reader/${c.classicId}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-medium text-[var(--accent-jade)] hover:border-[var(--accent-jade)]"
+                  >
+                    《{c.title}》
+                  </Link>
+                ))}
+              </div>
+            );
+          })()}
+
           {showSegmentList && (
             <div
               className={`grid gap-2 rounded-2xl border p-3 sm:grid-cols-2 ${

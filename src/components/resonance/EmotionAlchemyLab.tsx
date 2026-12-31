@@ -8,8 +8,10 @@ import {
   Flame,
   RotateCcw,
   Sparkles,
+  Volume2,
   Wind,
 } from 'lucide-react';
+import { naturalAudio } from '../../services/naturalAudio';
 import {
   EMOTION_ALCHEMY_CASES,
   type EmotionAlchemyCase,
@@ -187,13 +189,30 @@ export const EmotionAlchemyLab: React.FC = () => {
               常见诱因：{activeCase.triggerExample}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => resetExperiment()}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-jade)] hover:text-[var(--text-primary)]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> 重置本次实验
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const curStep = activeCase.steps[expandedStep] ?? activeCase.steps[0];
+                const script = curStep
+                  ? `${activeCase.emotion}转化指引。${curStep.methodName}。${curStep.instruction}。${curStep.somaticCue}`
+                  : `${activeCase.emotion}。${activeCase.subtitle}`;
+                void naturalAudio.speak(`alchemy::${activeCase.id}::${expandedStep}`, script, {
+                  cadence: 'meditative',
+                });
+              }}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--accent-jade)]/45 bg-[color-mix(in_srgb,var(--accent-jade)_10%,var(--bg-surface))] px-3 py-1.5 text-xs font-semibold text-[var(--accent-jade)] hover:border-[var(--accent-jade)]"
+            >
+              <Volume2 className="h-3.5 w-3.5" /> 听引导
+            </button>
+            <button
+              type="button"
+              onClick={() => resetExperiment()}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-jade)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> 重置本次实验
+            </button>
+          </div>
         </div>
 
         {/* 3 阶段导航条 */}

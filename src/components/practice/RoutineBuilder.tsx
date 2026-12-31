@@ -29,6 +29,7 @@ import {
   SOUNDSCAPE_PRESETS,
   soundscapeEngine,
 } from '../../services/soundEngine';
+import { mapSoundscapePresetToBgm, naturalAudio } from '../../services/naturalAudio';
 import { BREATHING_PATTERNS } from '../../data/breathingPatterns';
 import { usePractice } from '../../context/PracticeContext';
 import type { BreathPhaseType } from '../../types/cultivation';
@@ -267,15 +268,21 @@ export const RoutineBuilder: React.FC = () => {
     return () => {
       clearPendingAdvance();
       soundscapeEngine.stopAll();
+      naturalAudio.pauseBgm();
     };
   }, []);
 
   const applyStepAudio = (step: RoutineStep | undefined, isFirst: boolean) => {
     soundscapeEngine.stopAll();
-    if (!step || !soundEnabledRef.current) return;
+    if (!step || !soundEnabledRef.current) {
+      naturalAudio.pauseBgm();
+      return;
+    }
 
     if (step.soundscapePresetId && step.soundscapePresetId !== 'none') {
-      soundscapeEngine.applyPreset(step.soundscapePresetId);
+      void naturalAudio.playBgm(mapSoundscapePresetToBgm(step.soundscapePresetId));
+    } else {
+      naturalAudio.pauseBgm();
     }
 
     if (isFirst) {
@@ -304,6 +311,7 @@ export const RoutineBuilder: React.FC = () => {
   const stopRitual = () => {
     clearPendingAdvance();
     soundscapeEngine.stopAll();
+    naturalAudio.pauseBgm();
     setPaused(false);
     setMode('edit');
   };
@@ -315,6 +323,7 @@ export const RoutineBuilder: React.FC = () => {
     const nextIdx = stepIndex + 1;
     if (nextIdx >= activeRoutine.steps.length) {
       soundscapeEngine.stopAll();
+      naturalAudio.pauseBgm();
       if (soundEnabledRef.current) {
         playSessionBell('end', 0.3);
       }
@@ -358,10 +367,11 @@ export const RoutineBuilder: React.FC = () => {
     if (mode === 'run') {
       if (!next) {
         soundscapeEngine.stopAll();
+        naturalAudio.pauseBgm();
       } else {
         const curStep = activeRoutine?.steps[stepIndex];
         if (curStep && curStep.soundscapePresetId !== 'none') {
-          soundscapeEngine.applyPreset(curStep.soundscapePresetId);
+          void naturalAudio.playBgm(mapSoundscapePresetToBgm(curStep.soundscapePresetId));
         }
       }
     }

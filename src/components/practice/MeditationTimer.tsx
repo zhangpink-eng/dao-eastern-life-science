@@ -18,6 +18,7 @@ import {
   playWoodenFish,
   soundscapeEngine,
 } from '../../services/soundEngine';
+import { naturalAudio } from '../../services/naturalAudio';
 import { usePractice } from '../../context/PracticeContext';
 import { SoundscapeMixer } from './SoundscapeMixer';
 
@@ -42,6 +43,7 @@ export const MeditationTimer: React.FC = () => {
 
   const handleMuteSoundscape = () => {
     soundscapeEngine.stopAll();
+    naturalAudio.pauseBgm();
     setSoundscapePlaying(false);
     setMixerResetKey((k) => k + 1);
   };
@@ -278,7 +280,7 @@ export const MeditationTimer: React.FC = () => {
               className="flex flex-1 items-center gap-2 text-left text-xs font-semibold text-[var(--text-primary)]"
             >
               <Headphones className="h-4 w-4 text-[var(--accent-jade)]" />
-              <span>背景声景混音（夜雨 · 松风 · 听溪 · 古琴 · α波）</span>
+              <span>背景音景（Flow Music 东方实录 · 可切五轨离线混音）</span>
               {soundscapePlaying && (
                 <span className="rounded-full bg-[color-mix(in_srgb,var(--accent-jade)_16%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-jade)]">
                   播放中

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { usePractice } from '../../context/PracticeContext';
 import { MASTERS } from '../../data/masters';
+import { AmbientAudioControl } from './AmbientAudioControl';
 
 const NAV_ITEMS = [
   { to: '/', label: '总览', icon: Compass, end: true },
@@ -102,6 +103,8 @@ export const Navbar: React.FC = () => {
               ⌘K
             </kbd>
           </button>
+
+          <AmbientAudioControl />
 
           <button
             type="button"

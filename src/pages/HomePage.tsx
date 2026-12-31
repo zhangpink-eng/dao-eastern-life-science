@@ -19,10 +19,12 @@ import {
   Network,
   Orbit,
   Scan,
+  ShieldAlert,
   Sparkles,
   Sun,
   Wind,
 } from 'lucide-react';
+import { InstantPrescriptionPanel } from '../components/practice/InstantPrescriptionPanel';
 import { TRADITIONS } from '../data/traditions';
 import { MASTERS } from '../data/masters';
 import { CLASSIC_CHAPTERS } from '../data/classics';
@@ -261,8 +263,36 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* V4.0 快捷入口：易经动力学 & 东西方跨文明心灵对话 */}
-      <section className="grid items-start gap-4 md:grid-cols-2">
+      {/* V5.0 此刻一键起修（自动融合时辰 × 节气 × 体质） */}
+      <InstantPrescriptionPanel compact />
+
+      {/* V4.0 / V5.0 快捷入口：排雷沙盒 & 易经动力学 & 东西方跨文明心灵对话 */}
+      <section className="grid items-start gap-4 md:grid-cols-3">
+        <Link
+          to="/sandbox"
+          className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-cinnabar)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent-cinnabar)_14%,transparent)] text-[var(--accent-cinnabar)]">
+            <ShieldAlert className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif-editorial text-base font-bold text-[var(--text-primary)]">
+                实修排雷与火候沙盒
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--accent-cinnabar)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-cinnabar)]">
+                V5.0 新馆
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              8 大经典偏差拓扑：模拟强压念头、追逐气感、盲目憋气的级联失衡，施方纠偏看边界。
+            </p>
+            <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--accent-cinnabar)] transition group-hover:translate-x-0.5">
+              进入排雷沙盒 <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        </Link>
+
         <Link
           to="/models?view=iching"
           className="card-editorial group flex items-start gap-4 rounded-2xl border-l-4 border-l-[var(--accent-amber)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"

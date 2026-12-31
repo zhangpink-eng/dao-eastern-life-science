@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   BookMarked,
   BookOpen,
@@ -14,6 +15,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { EbookConceptXray, extractGlossaryAliases, type XraySelectedItem } from './EbookConceptXray';
+import type { GlossaryTerm } from '../../types/cultivation';
 import { TRADITION_MAP, TRADITIONS } from '../../data/traditions';
 import {
   callChatCompletion,
@@ -177,6 +180,95 @@ function prepareParagraphsForAi(paragraphs: string[]): string[] {
   return groups;
 }
 
+const ANCHORS_STORAGE_KEY = 'daoshu_ebook_anchors_v1';
+
+interface BasketItem {
+  key: string; // `${chapterIdx}::${paraIdx}`
+  chapterIdx: number;
+  paraIdx: number;
+  chapterTitle: string;
+  text: string;
+}
+
+function loadAnchorsMap(): Record<string, BasketItem[]> {
+  try {
+    const raw = window.localStorage.getItem(ANCHORS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, BasketItem[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBookAnchors(bookId: string, items: BasketItem[]): void {
+  try {
+    const map = loadAnchorsMap();
+    if (items.length === 0) {
+      delete map[bookId];
+    } else {
+      map[bookId] = items.slice(0, 40);
+    }
+    window.localStorage.setItem(ANCHORS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const GLOSSARY_ALIAS_MAP = extractGlossaryAliases();
+const GLOSSARY_KEYS_SORTED = Array.from(GLOSSARY_ALIAS_MAP.keys()).sort(
+  (a, b) => b.length - a.length,
+);
+
+function renderParagraphWithTerms(
+  text: string,
+  query: string,
+  onPickTerm: (term: GlossaryTerm) => void,
+): React.ReactNode {
+  if (query.trim()) {
+    return renderHighlightedText(text, query);
+  }
+  // 扫描前 40 个高频词条做轻量高亮弹窗（避免超长段落过多 DOM 节点）
+  const segments: React.ReactNode[] = [];
+  let cursor = 0;
+  let count = 0;
+  while (cursor < text.length && count < 18) {
+    let bestIdx = -1;
+    let bestKey = '';
+    for (const key of GLOSSARY_KEYS_SORTED) {
+      const idx = text.indexOf(key, cursor);
+      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+        bestIdx = idx;
+        bestKey = key;
+      }
+    }
+    if (bestIdx === -1) break;
+    if (bestIdx > cursor) segments.push(text.slice(cursor, bestIdx));
+    const matchedTerm = GLOSSARY_ALIAS_MAP.get(bestKey);
+    if (matchedTerm) {
+      segments.push(
+        <button
+          key={`gt_${bestIdx}_${bestKey}`}
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPickTerm(matchedTerm);
+          }}
+          className="inline cursor-pointer rounded border-b border-dashed border-[var(--accent-jade)]/65 bg-[color-mix(in_srgb,var(--accent-jade)_9%,transparent)] px-0.5 font-medium text-[var(--accent-jade)] hover:bg-[color-mix(in_srgb,var(--accent-jade)_18%,transparent)]"
+          title={`点击查看「${matchedTerm.term}」释义`}
+        >
+          {bestKey}
+        </button>,
+      );
+      count += 1;
+    } else {
+      segments.push(bestKey);
+    }
+    cursor = bestIdx + bestKey.length;
+  }
+  if (cursor < text.length) segments.push(text.slice(cursor));
+  return segments;
+}
+
 export const EbookImportModal: React.FC<EbookImportModalProps> = ({
   open,
   onClose,
@@ -197,7 +289,9 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
 
   const [activeBook, setActiveBook] = useState<ParsedEbook | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
-  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [workbenchTab, setWorkbenchTab] = useState<'toc' | 'xray'>('toc');
+  const [selectedBasket, setSelectedBasket] = useState<BasketItem[]>([]);
+  const [popoverTerm, setPopoverTerm] = useState<GlossaryTerm | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [workTitle, setWorkTitle] = useState('');
@@ -237,9 +331,13 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
 
   const openBookInWorkbench = useCallback((book: ParsedEbook) => {
     const firstChapter = book.chapters[0] ?? null;
+    const savedMap = loadAnchorsMap();
+    const restored = Array.isArray(savedMap[book.id]) ? savedMap[book.id] : [];
     setActiveBook(book);
     setActiveChapterId(firstChapter?.id ?? null);
-    setSelectedIndices([]);
+    setWorkbenchTab('toc');
+    setSelectedBasket(restored);
+    setPopoverTerm(null);
     setSearchQuery('');
     setWorkTitle(book.title);
     setAuthorName(book.author);
@@ -248,9 +346,14 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
     setErrorMsg(null);
   }, []);
 
+  useEffect(() => {
+    if (!activeBook) return;
+    saveBookAnchors(activeBook.id, selectedBasket);
+  }, [activeBook, selectedBasket]);
+
   const handleSelectChapter = useCallback((chapter: EbookChapter) => {
     setActiveChapterId(chapter.id);
-    setSelectedIndices([]);
+    setWorkbenchTab('toc');
     setChapterTitle(chapter.title);
     setErrorMsg(null);
     activeParaListRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -284,15 +387,20 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
     return { hitsByChapter, matchedChapters, totalHits, active: true };
   }, [activeBook, searchQuery]);
 
-  const selectedSet = useMemo(() => new Set(selectedIndices), [selectedIndices]);
+  const activeChapterIdx = useMemo(() => {
+    if (!activeBook || !activeChapter) return -1;
+    return activeBook.chapters.findIndex((c) => c.id === activeChapter.id);
+  }, [activeBook, activeChapter]);
 
-  const selectedParagraphs = useMemo(() => {
-    if (!activeChapter) return [];
-    return [...selectedIndices]
-      .sort((a, b) => a - b)
-      .map((idx) => activeChapter.paragraphs[idx])
-      .filter((p): p is string => typeof p === 'string' && p.length > 0);
-  }, [activeChapter, selectedIndices]);
+  const selectedSet = useMemo(
+    () => new Set(selectedBasket.map((item) => item.key)),
+    [selectedBasket],
+  );
+
+  const selectedParagraphs = useMemo(
+    () => selectedBasket.map((item) => item.text).filter((p) => p.length > 0),
+    [selectedBasket],
+  );
 
   const selectedCharCount = useMemo(
     () => selectedParagraphs.reduce((sum, p) => sum + p.length, 0),
@@ -300,19 +408,57 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
   );
 
   const toggleParagraph = (idx: number) => {
-    setSelectedIndices((prev) =>
-      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx],
-    );
+    if (!activeChapter || activeChapterIdx < 0) return;
+    const text = activeChapter.paragraphs[idx];
+    if (!text) return;
+    const key = `${activeChapterIdx}::${idx}`;
+    setSelectedBasket((prev) => {
+      if (prev.some((item) => item.key === key)) {
+        return prev.filter((item) => item.key !== key);
+      }
+      return [
+        ...prev,
+        { key, chapterIdx: activeChapterIdx, paraIdx: idx, chapterTitle: activeChapter.title, text },
+      ].sort((a, b) => a.chapterIdx - b.chapterIdx || a.paraIdx - b.paraIdx);
+    });
   };
 
+  const handleAddFromXray = useCallback((items: XraySelectedItem[]) => {
+    setSelectedBasket((prev) => {
+      const existing = new Set(prev.map((p) => p.key));
+      const added: BasketItem[] = [];
+      for (const it of items) {
+        const key = `${it.chapterIdx}::${it.paraIdx}`;
+        if (!existing.has(key)) {
+          existing.add(key);
+          added.push({
+            key,
+            chapterIdx: it.chapterIdx,
+            paraIdx: it.paraIdx,
+            chapterTitle: it.chapterTitle,
+            text: it.text,
+          });
+        }
+      }
+      if (added.length === 0) return prev;
+      return [...prev, ...added].sort((a, b) => a.chapterIdx - b.chapterIdx || a.paraIdx - b.paraIdx);
+    });
+  }, []);
+
   const handleSelectFirstThree = () => {
-    if (!activeChapter) return;
+    if (!activeChapter || activeChapterIdx < 0) return;
     const count = Math.min(3, activeChapter.paragraphs.length);
-    setSelectedIndices(Array.from({ length: count }, (_, i) => i));
+    const items: XraySelectedItem[] = Array.from({ length: count }, (_, idx) => ({
+      chapterIdx: activeChapterIdx,
+      paraIdx: idx,
+      chapterTitle: activeChapter.title,
+      text: activeChapter.paragraphs[idx],
+    }));
+    handleAddFromXray(items);
   };
 
   const handleClearSelection = () => {
-    setSelectedIndices([]);
+    setSelectedBasket([]);
   };
 
   const processFile = async (file: File) => {
@@ -358,7 +504,7 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
       if (activeBook?.id === bookId) {
         setActiveBook(null);
         setActiveChapterId(null);
-        setSelectedIndices([]);
+        setSelectedBasket([]);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '删除本地藏书失败。');
@@ -700,7 +846,8 @@ ${metaFields}  "passages": [
                 onClick={() => {
                   setActiveBook(null);
                   setActiveChapterId(null);
-                  setSelectedIndices([]);
+                  setSelectedBasket([]);
+                  setPopoverTerm(null);
                   setSearchQuery('');
                   setErrorMsg(null);
                 }}
@@ -922,8 +1069,41 @@ ${metaFields}  "passages": [
             </section>
           </div>
         ) : (
-          /* 视图二：整书目录 + 全书检索 + 自由选段工作台 */
+          /* 视图二：整书目录 + 概念 X 光机 + 跨章选段篮工作台 */
           <>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] px-5 py-2 sm:px-6">
+              <div className="inline-flex rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setWorkbenchTab('toc')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-semibold transition ${
+                    workbenchTab === 'toc'
+                      ? 'bg-[var(--accent-jade)] text-white'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" /> 目录选段
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorkbenchTab('xray')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-semibold transition ${
+                    workbenchTab === 'xray'
+                      ? 'bg-[var(--accent-amber)] text-white'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Activity className="h-3.5 w-3.5" /> 概念 X 光机
+                </button>
+              </div>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                支持跨章拼篮（自动记忆上次选段），点击原文虚线术语可查看释义
+              </span>
+            </div>
+
+            {workbenchTab === 'xray' ? (
+              <EbookConceptXray book={activeBook} onAddParagraphs={handleAddFromXray} />
+            ) : (
             <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[300px_1fr]">
               {/* 左侧：典籍元数据 + 全书搜索 + 章节目录 */}
               <aside className="flex min-h-0 flex-col border-b border-[var(--border-color)] bg-[var(--bg-surface)] lg:border-r lg:border-b-0">
@@ -1083,11 +1263,11 @@ ${metaFields}  "passages": [
                         </button>
                         <button
                           type="button"
-                          disabled={selectedIndices.length === 0}
+                          disabled={selectedBasket.length === 0}
                           onClick={handleClearSelection}
                           className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent-cinnabar)] hover:text-[var(--accent-cinnabar)] disabled:opacity-45"
                         >
-                          清空选段
+                          清空选段篮
                         </button>
                       </div>
                     </div>
@@ -1097,7 +1277,7 @@ ${metaFields}  "passages": [
                       className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4 sm:p-5"
                     >
                       {activeChapter.paragraphs.map((para, idx) => {
-                        const checked = selectedSet.has(idx);
+                        const checked = selectedSet.has(`${activeChapterIdx}::${idx}`);
                         return (
                           <div
                             key={`${activeChapter.id}_p_${idx}`}
@@ -1128,7 +1308,7 @@ ${metaFields}  "passages": [
                               </span>
                             </div>
                             <p className="font-serif-editorial flex-1 text-sm leading-relaxed text-[var(--text-primary)]">
-                              {renderHighlightedText(para, searchQuery)}
+                              {renderParagraphWithTerms(para, searchQuery, setPopoverTerm)}
                             </p>
                           </div>
                         );
@@ -1138,6 +1318,34 @@ ${metaFields}  "passages": [
                 )}
               </div>
             </div>
+            )}
+
+            {popoverTerm && (
+              <div className="flex items-start justify-between gap-3 border-t border-[var(--accent-jade)]/35 bg-[color-mix(in_srgb,var(--accent-jade)_8%,var(--bg-surface))] px-5 py-2.5 text-xs">
+                <div className="space-y-0.5">
+                  <div className="font-bold text-[var(--accent-jade)]">
+                    {popoverTerm.term}
+                    <span className="ml-1.5 font-normal text-[var(--text-muted)]">
+                      {popoverTerm.original} · {popoverTerm.language}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    {popoverTerm.definition}
+                  </p>
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    实修提示：{popoverTerm.practiceTip}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPopoverTerm(null)}
+                  className="shrink-0 rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  aria-label="关闭术语释义"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* 底部操作栏 */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-color)] bg-[var(--bg-surface)] px-5 py-3.5 sm:px-6">

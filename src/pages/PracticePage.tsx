@@ -23,15 +23,19 @@ import { GuidedSessionPlayer } from '../components/practice/GuidedSessionPlayer'
 import { BioSelfExperimentLab } from '../components/practice/BioSelfExperimentLab';
 import { EvidenceMatrix } from '../components/practice/EvidenceMatrix';
 import { RoutineBuilder } from '../components/practice/RoutineBuilder';
+import { InstantPrescriptionPanel } from '../components/practice/InstantPrescriptionPanel';
+import { PracticeSandbox } from '../components/practice/PracticeSandbox';
 import { SCENARIO_QUIZZES } from '../data/quizzes';
 import { TRADITION_MAP } from '../data/traditions';
 import { soundscapeEngine } from '../services/soundEngine';
 import { usePractice } from '../context/PracticeContext';
+import { ShieldAlert } from 'lucide-react';
 
 type PracticeTab =
   | 'guided'
   | 'breathing'
   | 'meditation'
+  | 'sandbox'
   | 'biolab'
   | 'rhythm'
   | 'programs'
@@ -44,6 +48,7 @@ const VALID_TABS: PracticeTab[] = [
   'guided',
   'breathing',
   'meditation',
+  'sandbox',
   'biolab',
   'rhythm',
   'programs',
@@ -53,12 +58,14 @@ const VALID_TABS: PracticeTab[] = [
   'scenarios',
 ];
 
-export const PracticePage: React.FC = () => {
+export const PracticePage: React.FC<{ defaultTab?: PracticeTab }> = ({
+  defaultTab = 'breathing',
+}) => {
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('tab') as PracticeTab | null;
   const patternParam = params.get('pattern') ?? undefined;
   const activeTab: PracticeTab =
-    rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'breathing';
+    rawTab && VALID_TABS.includes(rawTab) ? rawTab : defaultTab;
 
   const {
     totalMinutes,
@@ -93,6 +100,7 @@ export const PracticePage: React.FC = () => {
     { id: 'guided', label: '沉浸导引课', icon: Headphones },
     { id: 'breathing', label: '呼吸调息', icon: Wind },
     { id: 'meditation', label: '颂钵声景', icon: Timer },
+    { id: 'sandbox', label: '排雷沙盒', icon: ShieldAlert },
     { id: 'biolab', label: '身心微实验', icon: Activity },
     { id: 'rhythm', label: '子午节律', icon: SunMoon },
     {
@@ -121,7 +129,7 @@ export const PracticePage: React.FC = () => {
             导引 · 调息 · 微实验 · 实证证据
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            语音导引、颂钵木鱼与五轨东方声景均在浏览器本地合成，身心实验与实修打卡自动归档至个人书房。
+            自然人声呼吸断句导引、Flow Music 东方实录音景与颂钵木鱼提示；新增「此刻一键起修」处方与「实修排雷沙盒」。
           </p>
         </div>
 
@@ -163,11 +171,15 @@ export const PracticePage: React.FC = () => {
         ))}
       </nav>
 
+      {activeTab !== 'sandbox' && <InstantPrescriptionPanel compact />}
+
       {activeTab === 'guided' && <GuidedSessionPlayer />}
 
       {activeTab === 'breathing' && <BreathingPacer initialPatternId={patternParam} />}
 
       {activeTab === 'meditation' && <MeditationTimer />}
+
+      {activeTab === 'sandbox' && <PracticeSandbox />}
 
       {activeTab === 'biolab' && <BioSelfExperimentLab />}
 
