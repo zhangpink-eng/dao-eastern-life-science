@@ -77,9 +77,11 @@ function saveCustomClassics(list: ClassicChapter[]): void {
   }
 }
 
-function loadViewMode(): 'single' | 'split' {
+function loadViewMode(): 'single' | 'split' | 'vernacular' {
   try {
-    return localStorage.getItem(VIEW_MODE_KEY) === 'split' ? 'split' : 'single';
+    const saved = localStorage.getItem(VIEW_MODE_KEY);
+    if (saved === 'split' || saved === 'vernacular') return saved;
+    return 'single';
   } catch {
     return 'single';
   }
@@ -98,7 +100,7 @@ export const ReaderPage: React.FC = () => {
   const [customChapters, setCustomChapters] = useState<ClassicChapter[]>(loadCustomClassics);
   const [traditionFilter, setTraditionFilter] = useState<TraditionId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'single' | 'split'>(loadViewMode);
+  const [viewMode, setViewMode] = useState<'single' | 'split' | 'vernacular'>(loadViewMode);
 
   useEffect(() => {
     const onHydrated = () => {
@@ -226,7 +228,7 @@ export const ReaderPage: React.FC = () => {
     setAnnotationDrafts(initial);
   }, [activeChapter?.id]);
 
-  const toggleViewMode = (mode: 'single' | 'split') => {
+  const toggleViewMode = (mode: 'single' | 'split' | 'vernacular') => {
     setViewMode(mode);
     try {
       localStorage.setItem(VIEW_MODE_KEY, mode);
@@ -751,6 +753,18 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                     >
                       <Columns2 className="h-3.5 w-3.5" /> 双栏对照
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleViewMode('vernacular')}
+                      className={`inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 transition ${
+                        viewMode === 'vernacular'
+                          ? 'bg-[var(--accent-jade)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                      title="先读流畅现代白话精译，原书选段紧随下方对照"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> 白话优先
+                    </button>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -829,6 +843,7 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                 const picked = quizChoice[p.id];
                 const isReadingThis = readingPassageId === p.id;
                 const isSplit = viewMode === 'split';
+                const isVernacularFirst = viewMode === 'vernacular';
 
                 const originalBlock = (
                   <div className={isSplit ? 'space-y-4 lg:sticky lg:top-24' : 'space-y-4'}>
@@ -837,7 +852,7 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                         isReadingThis ? 'ring-2 ring-[var(--accent-jade)]/60' : ''
                       }`}
                     >
-                      <p className="font-serif-editorial text-lg leading-loose text-[var(--text-primary)]">
+                      <p className={`whitespace-pre-line font-serif-editorial ${isVernacularFirst ? 'text-sm leading-relaxed text-[var(--text-secondary)]' : 'text-lg leading-loose text-[var(--text-primary)]'}`}>
                         {p.original}
                       </p>
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
@@ -889,10 +904,13 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                 const commentaryBlock = (
                   <div className="space-y-4">
                     {/* 白话 */}
-                    <div className="subtle-surface rounded-2xl p-4 text-sm leading-relaxed text-[var(--text-primary)]">
-                      <span className="font-semibold text-[var(--accent-jade)]">白话直解：</span>
+                    <div className={`subtle-surface rounded-2xl p-4 leading-relaxed text-[var(--text-primary)] ${isVernacularFirst ? 'border border-[var(--accent-jade)]/35 text-[15.5px] leading-[1.9]' : 'text-sm'}`}>
+                      <span className="font-semibold text-[var(--accent-jade)]">
+                        {isVernacularFirst ? '现代白话精译：' : '白话直解：'}
+                      </span>
                       {p.vernacular}
                     </div>
+                    {isVernacularFirst && originalBlock}
 
                     {/* 逻辑拆骨 */}
                     {p.structure.length > 0 && (
@@ -1084,6 +1102,10 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
                     {isSplit ? (
                       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
                         {originalBlock}
+                        {commentaryBlock}
+                      </div>
+                    ) : isVernacularFirst ? (
+                      <div className="space-y-5">
                         {commentaryBlock}
                       </div>
                     ) : (

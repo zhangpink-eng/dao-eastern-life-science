@@ -25,6 +25,11 @@ import {
 } from '../../services/aiClient';
 import { parseLlmJsonObject } from '../../services/jsonRepair';
 import {
+  detectExcerptStyle,
+  groupPassagesToTarget,
+  sanitizeSourceExcerpt,
+} from '../../shared-core/readingTextTools';
+import {
   deleteEbook,
   listEbooks,
   parseEbookFile,
@@ -158,28 +163,6 @@ function sanitizeMicroCheck(raw: unknown): ClassicMicroCheck | undefined {
   return { question, options, correctIndex, explanation };
 }
 
-function groupParagraphsForOffline(paragraphs: string[]): string[] {
-  if (paragraphs.length <= 6) return paragraphs;
-  const groupCount = 4;
-  const groupSize = Math.ceil(paragraphs.length / groupCount);
-  const groups: string[] = [];
-  for (let i = 0; i < paragraphs.length; i += groupSize) {
-    groups.push(paragraphs.slice(i, i + groupSize).join('\n\n'));
-  }
-  return groups;
-}
-
-function prepareParagraphsForAi(paragraphs: string[]): string[] {
-  if (paragraphs.length <= 12) return paragraphs;
-  const groupCount = 8;
-  const groupSize = Math.ceil(paragraphs.length / groupCount);
-  const groups: string[] = [];
-  for (let i = 0; i < paragraphs.length; i += groupSize) {
-    groups.push(paragraphs.slice(i, i + groupSize).join('\n\n'));
-  }
-  return groups;
-}
-
 const ANCHORS_STORAGE_KEY = 'daoshu_ebook_anchors_v1';
 
 interface BasketItem {
@@ -298,6 +281,8 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
   const [authorName, setAuthorName] = useState('');
   const [chapterTitle, setChapterTitle] = useState('');
   const [traditionId, setTraditionId] = useState<TraditionId>('buddhism');
+  const [cleanMarkers, setCleanMarkers] = useState(true);
+  const [passageCount, setPassageCount] = useState<3 | 4>(3);
   const [generating, setGenerating] = useState(false);
   const [genProgress, setGenProgress] = useState<string | null>(null);
 
@@ -523,7 +508,10 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
     const cleanAuthor = authorName.trim() || activeBook.author || '佚名';
     const cleanTitle = chapterTitle.trim() || activeChapter.title;
     const traditionName = TRADITION_MAP[traditionId]?.name ?? traditionId;
-    const grouped = groupParagraphsForOffline(selectedParagraphs);
+    const cleanedSelected = selectedParagraphs
+      .map((p) => (cleanMarkers ? sanitizeSourceExcerpt(p) : p))
+      .filter(Boolean);
+    const grouped = groupPassagesToTarget(cleanedSelected, passageCount);
 
     const passages: ClassicPassage[] = grouped.map((text, idx) => ({
       id: `${newId}_p${idx + 1}`,
@@ -585,7 +573,11 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
     const cleanTitle = chapterTitle.trim() || activeChapter.title;
     const traditionName = TRADITION_MAP[traditionId]?.name ?? traditionId;
 
-    const aiParagraphs = prepareParagraphsForAi(selectedParagraphs);
+    const cleanedSelected = selectedParagraphs
+      .map((p) => (cleanMarkers ? sanitizeSourceExcerpt(p) : p))
+      .filter(Boolean);
+    const aiParagraphs = groupPassagesToTarget(cleanedSelected, passageCount);
+    const detectedStyle = detectExcerptStyle(cleanedSelected.join('\n\n'));
     const total = aiParagraphs.length;
     const BATCH_SIZE = 2;
 
@@ -594,6 +586,8 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
       startIndex: number,
       includeMeta: boolean,
     ): Promise<{
+      title?: string;
+      originalWorkTitle?: string;
       intro?: string;
       period?: string;
       difficulty?: ClassicChapter['difficulty'];
@@ -605,7 +599,7 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
         .map((text, offset) => `【第 ${startIndex + offset + 1} 段】\n${text.slice(0, 2400)}`)
         .join('\n\n');
       const metaFields = includeMeta
-        ? `  "intro": "导读概述（70字内，点明此选段的核心关窍与现代价值）",\n  "period": "成书年代或版本标注",\n  "difficulty": "入门",\n`
+        ? `  "title": "富有启发性的细读专题标题（8–18字）",\n  "originalWorkTitle": "典籍原名与成书年代",\n  "intro": "导读概述（70字内，点明此选段的核心关窍与现代价值）",\n  "period": "成书年代或版本标注",\n  "difficulty": "入门",\n`
         : '';
 
       const prompt = `请为东方生命科学修行网站「道枢」基于以下第 ${startLabel}–${endLabel} 段原书片段，生成精炼的结构化经典细读 JSON 数据。
@@ -615,14 +609,15 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
 原书章节：${activeChapter.title}
 研习主题：${cleanTitle}
 归属脉络：${traditionName}
+识别文体/语种：${detectedStyle.detectedLang}
 
 【第 ${startLabel}–${endLabel} 段原书片段】：
 ${excerptBlock}
 
 重要规则：
-1. 严禁输出 original 原文字段（系统已在本地保留原段正文），请只输出精解字段；
+1. 严禁输出 original 原文字段（系统已在本地完整保留净洗后的原段正文），请只输出晓畅白话与四维精解；
 2. 每项必须带准确的 "index"（整数，对应段号 ${startLabel} 到 ${endLabel}）；
-3. 保持精炼：vernacular 为平实白话直译（精炼忠实）；structure 2–3 条（每条 20–40 字）；keyWords 1–2 个词条（每条 gloss 20–45 字）；misreading 30–60 字；practiceNote 30–60 字；microCheck 含 1 题 + 3 个短选项 + explanation（40 字内）；
+3. vernacular 为通透平实的现代白话精译（忠实原文、易读无翻译腔）；structure 2–3 条（每条 20–40 字）；keyWords 1–2 个词条（每条 gloss 20–45 字）；misreading 30–60 字；practiceNote 30–60 字；microCheck 含 1 题 + 3 个短选项 + explanation（40 字内）；
 4. 严格只输出合法 JSON 对象（不要加 markdown 代码块；所有双引号内禁止出现未转义换行符或未转义英文双引号，如需引用请用中文弯引号“”或单引号，换行请用 \\n）。
 
 结构如下：
@@ -711,7 +706,10 @@ ${metaFields}  "passages": [
           id: `${newId}_p${globalNumber}`,
           heading,
           original: origText,
-          originalLang: `《${cleanWork}》· ${activeChapter.title}`,
+          originalLang:
+            detectedStyle.kind === 'modern-zh'
+              ? `《${cleanWork}》· 原书选段`
+              : `${detectedStyle.detectedLang} · 《${cleanWork}》`,
           vernacular,
           structure,
           keyWords,
@@ -722,6 +720,16 @@ ${metaFields}  "passages": [
       });
 
       return {
+        title:
+          includeMeta && typeof parsed.title === 'string' && parsed.title.trim()
+            ? parsed.title.trim()
+            : undefined,
+        originalWorkTitle:
+          includeMeta &&
+          typeof parsed.originalWorkTitle === 'string' &&
+          parsed.originalWorkTitle.trim()
+            ? parsed.originalWorkTitle.trim()
+            : undefined,
         intro:
           includeMeta && typeof parsed.intro === 'string' && parsed.intro.trim()
             ? parsed.intro.trim()
@@ -740,6 +748,8 @@ ${metaFields}  "passages": [
 
     try {
       const passages: ClassicPassage[] = new Array(total);
+      let metaTitle: string | undefined;
+      let metaOriginalWorkTitle: string | undefined;
       let metaIntro: string | undefined;
       let metaPeriod: string | undefined;
       let metaDifficulty: ClassicChapter['difficulty'] = '进阶';
@@ -756,6 +766,8 @@ ${metaFields}  "passages": [
 
         try {
           const result = await generateBatch(batch, start, isFirstBatch);
+          if (result.title) metaTitle = result.title;
+          if (result.originalWorkTitle) metaOriginalWorkTitle = result.originalWorkTitle;
           if (result.intro) metaIntro = result.intro;
           if (result.period) metaPeriod = result.period;
           if (result.difficulty) metaDifficulty = result.difficulty;
@@ -773,6 +785,10 @@ ${metaFields}  "passages": [
                 singleStart,
                 isFirstBatch && offset === 0,
               );
+              if (singleResult.title) metaTitle = singleResult.title;
+              if (singleResult.originalWorkTitle) {
+                metaOriginalWorkTitle = singleResult.originalWorkTitle;
+              }
               if (singleResult.intro) metaIntro = singleResult.intro;
               if (singleResult.period) metaPeriod = singleResult.period;
               if (singleResult.difficulty) metaDifficulty = singleResult.difficulty;
@@ -786,8 +802,9 @@ ${metaFields}  "passages": [
 
       const chapter: ClassicChapter = {
         id: newId,
-        title: cleanTitle,
+        title: metaTitle ?? cleanTitle,
         workTitle: cleanWork,
+        ...(metaOriginalWorkTitle ? { originalWorkTitle: metaOriginalWorkTitle } : {}),
         traditionId,
         masterId: '',
         masterName: `${cleanAuthor} · AI 电子书细读`,
@@ -1348,53 +1365,108 @@ ${metaFields}  "passages": [
             )}
 
             {/* 底部操作栏 */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-color)] bg-[var(--bg-surface)] px-5 py-3.5 sm:px-6">
-              <div className="text-xs">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  已选 <span className="tabular-nums text-[var(--accent-jade)]">{selectedParagraphs.length}</span> 段 · 共{' '}
-                  <span className="tabular-nums" style={{ color: charHintColor }}>
-                    {selectedCharCount}
-                  </span>{' '}
-                  字
-                </span>
-                <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">
-                  （建议 200–2500 字效果最佳）
-                </span>
-                {selectedParagraphs.length > 2 && (
-                  <span className="ml-1.5 text-[11px] text-[var(--accent-amber)]">
-                    · 将自动分批（每批 2 段）逐段精解
-                  </span>
-                )}
+            <div className="space-y-2.5 border-t border-[var(--border-color)] bg-[var(--bg-surface)] px-5 py-3 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCleanMarkers((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition ${
+                      cleanMarkers
+                        ? 'border-[var(--accent-jade)]/50 bg-[color-mix(in_srgb,var(--accent-jade)_12%,transparent)] text-[var(--accent-jade)]'
+                        : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-muted)]'
+                    }`}
+                    title="自动去除脚注角标 [1]/①/[^1]、页码夹注、注音与 Markdown 残留符号（对已上传旧书实时生效）"
+                  >
+                    {cleanMarkers ? '✓ 净洗标记' : '保留原标记'}
+                  </button>
+                  <div
+                    className="inline-flex items-center rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] p-0.5"
+                    title="超过目标段数时按顺序无损归并，一字不丢"
+                  >
+                    {([3, 4] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setPassageCount(cnt)}
+                        className={`rounded-full px-2.5 py-0.5 font-medium transition ${
+                          passageCount === cnt
+                            ? 'bg-[var(--text-primary)] text-[var(--bg-page)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        归并 {cnt} 段
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {selectedParagraphs.length > 0 && (() => {
+                  const st = detectExcerptStyle(
+                    selectedParagraphs
+                      .map((p) => (cleanMarkers ? sanitizeSourceExcerpt(p) : p))
+                      .join('\n\n'),
+                  );
+                  return (
+                    <span
+                      className="rounded-full px-2.5 py-0.5 font-medium"
+                      style={{
+                        backgroundColor: st.needsReadableTranslation
+                          ? 'color-mix(in srgb, var(--accent-indigo) 12%, transparent)'
+                          : 'color-mix(in srgb, var(--accent-jade) 12%, transparent)',
+                        color: st.needsReadableTranslation
+                          ? 'var(--accent-indigo)'
+                          : 'var(--accent-jade)',
+                      }}
+                    >
+                      {st.badgeLabel}
+                    </span>
+                  );
+                })()}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={generating || selectedParagraphs.length === 0}
-                  onClick={handleGenerateOffline}
-                  className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  离线即时生成细读
-                </button>
-                <button
-                  type="button"
-                  disabled={generating || selectedParagraphs.length === 0}
-                  onClick={handleGenerateAi}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {generating ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> {genProgress ?? '正在生成深度细读…'}
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {isAiConfigured(aiConfig)
-                        ? 'AI 生成深度细读（BYOK）'
-                        : '配置 AI 后生成深度细读'}
-                    </>
-                  )}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    已选 <span className="tabular-nums text-[var(--accent-jade)]">{selectedParagraphs.length}</span> 段 · 共{' '}
+                    <span className="tabular-nums" style={{ color: charHintColor }}>
+                      {selectedCharCount}
+                    </span>{' '}
+                    字
+                  </span>
+                  <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">
+                    （无损归并为 ≤{passageCount} 个精读段，保留净洗原文 + 白话精译）
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={generating || selectedParagraphs.length === 0}
+                    onClick={handleGenerateOffline}
+                    className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-jade)] hover:text-[var(--accent-jade)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    离线即时生成细读
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generating || selectedParagraphs.length === 0}
+                    onClick={handleGenerateAi}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {generating ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> {genProgress ?? '正在生成深度细读…'}
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {isAiConfigured(aiConfig)
+                          ? 'AI 生成深度细读（BYOK）'
+                          : '配置 AI 后生成深度细读'}
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </>

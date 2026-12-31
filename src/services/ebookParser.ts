@@ -1,3 +1,8 @@
+import {
+  sanitizeSourceExcerpt,
+  stripHtmlNoiseRegex,
+} from '../shared-core/readingTextTools';
+
 export type EbookFormat = 'epub' | 'txt' | 'md' | 'html';
 
 export interface EbookChapter {
@@ -130,12 +135,9 @@ function decodeHtmlEntities(input: string): string {
 }
 
 function normalizeInlineText(input: string): string {
-  return input
-    .replace(/\u00a0/g, ' ')
-    .replace(/[\t\f\v]+/g, ' ')
+  return sanitizeSourceExcerpt(input)
     .replace(/\s*\n\s*/g, ' ')
     .replace(/ {2,}/g, ' ')
-    .replace(/^[\u3000 ]+|[\u3000 ]+$/g, '')
     .trim();
 }
 
@@ -483,10 +485,7 @@ function extractBodyHtml(html: string): string {
 }
 
 function cleanHtmlForExtraction(raw: string): string {
-  return raw
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|svg|math|head|template|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n');
+  return stripHtmlNoiseRegex(raw).replace(/<br\s*\/?>/gi, '\n');
 }
 
 function extractCleanParagraphsFromHtml(rawHtml: string): {
