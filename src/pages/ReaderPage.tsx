@@ -443,7 +443,7 @@ export const ReaderPage: React.FC = () => {
 ${formOriginal.trim() ? `用户提供原文：\n${formOriginal.trim()}` : '请选取该章节最具代表性的 2 段经典原文。'}
 ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
 
-严格只输出合法 JSON 对象（不要加 markdown 代码块；JSON 字符串值内禁止出现未转义换行符，如需换行请使用 \\n），结构如下：
+严格只输出合法 JSON 对象（不要加 markdown 代码块；保持各字段精炼：structure 每条 20–40 字、keyWords 1–2 个且释义 20–45 字、misreading 与 practiceNote 各 30–60 字、microCheck 解析 40 字内；JSON 字符串值内禁止出现未转义换行符，如需换行请使用 \\n），结构如下：
 {
   "intro": "导读概述（80字内）",
   "period": "成书年代",
@@ -453,15 +453,15 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
       "heading": "段落小标题",
       "original": "典籍原文",
       "vernacular": "现代白话直译",
-      "structure": ["逻辑拆骨步骤1", "步骤2", "步骤3"],
-      "keyWords": [{"word": "关键词", "gloss": "精准释义"}],
-      "misreading": "常见误读纠偏",
-      "practiceNote": "可落地的现代实修与生命科学提示",
+      "structure": ["逻辑拆骨步骤1（20–40字）", "步骤2", "步骤3"],
+      "keyWords": [{"word": "关键词", "gloss": "精准释义（20–45字）"}],
+      "misreading": "常见误读纠偏（30–60字）",
+      "practiceNote": "可落地的现代实修与生命科学提示（30–60字）",
       "microCheck": {
         "question": "一道理解检验单选题",
         "options": ["选项A", "选项B", "选项C"],
         "correctIndex": 0,
-        "explanation": "解析"
+        "explanation": "解析（40字内）"
       }
     }
   ]
@@ -472,7 +472,7 @@ ${formHint.trim() ? `侧重方向：${formHint.trim()}` : ''}
           { role: 'system', content: '你是精通佛道儒瑜伽典籍与现代神经科学的导师，只输出严格 JSON。' },
           { role: 'user', content: prompt },
         ],
-        { maxTokens: 8192, autoContinue: false, jsonMode: true },
+        { autoContinue: false, jsonMode: true },
       );
 
       const parsed = parseLlmJsonObject(raw) as Partial<ClassicChapter>;

@@ -29,7 +29,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
     defaultModel: 'deepseek-chat',
-    models: ['deepseek-chat', 'deepseek-reasoner'],
+    models: ['deepseek-chat', 'deepseek-flash', 'deepseek-reasoner'],
     note: '中文典籍语感极佳，性价比高。',
   },
   {
@@ -137,11 +137,30 @@ interface CompletionResult {
   hasReasoningOnly: boolean;
 }
 
-function isGeminiOfficial25(baseUrl: string, model: string): boolean {
+function isThinkingModel(baseUrl: string, model: string): boolean {
+  const m = model.toLowerCase();
+  const b = baseUrl.toLowerCase();
   return (
-    baseUrl.toLowerCase().includes('generativelanguage.googleapis.com') &&
-    /gemini-2\.5/i.test(model)
+    /deepseek-(flash|v4|reasoner|r1)/i.test(m) ||
+    /(reasoner|thinking|qwq|\br1\b)/i.test(m) ||
+    /\b(o1|o3|o4)(-|$)/i.test(m) ||
+    (b.includes('generativelanguage.googleapis.com') && /gemini-(2\.5|3|4)/i.test(m))
   );
+}
+
+function supportsReasoningEffort(baseUrl: string, model: string): boolean {
+  const m = model.toLowerCase();
+  const b = baseUrl.toLowerCase();
+  return (
+    /deepseek-(flash|v4)/i.test(m) ||
+    /\b(o1|o3|o4)(-|$)/i.test(m) ||
+    (b.includes('generativelanguage.googleapis.com') && /gemini-(2\.5|3|4)/i.test(m))
+  );
+}
+
+function isStrictNoTempOrJsonFormatModel(model: string): boolean {
+  const m = model.toLowerCase();
+  return /deepseek-reasoner/i.test(m) || /\b(o1|o3|o4)(-|$)/i.test(m);
 }
 
 function extractMessageText(content: unknown): string {
@@ -211,27 +230,40 @@ async function requestCompletionOnce(
     throw new Error('尚未配置 API Key 或接口地址，请点击右上角「AI 配置」。');
   }
 
-  const useGemini25Tuning = isGeminiOfficial25(base, model);
+  const thinkingModel = isThinkingModel(base, model);
+  const strictReasoner = isStrictNoTempOrJsonFormatModel(model);
   const body: Record<string, unknown> = {
     model,
     messages,
-    temperature: 0.75,
   };
-  if (useGemini25Tuning) {
+  if (!strictReasoner) {
+    body.temperature = jsonMode ? 0.3 : 0.75;
+  }
+  if (supportsReasoningEffort(base, model)) {
     body.reasoning_effort = 'low';
-  } else if (typeof maxTokens === 'number') {
+  }
+  // Never clamp thinking models (e.g., deepseek-flash native 64K) or jsonMode with a small max_tokens cap
+  if (!thinkingModel && !jsonMode && typeof maxTokens === 'number') {
     body.max_tokens = maxTokens;
   }
-  if (jsonMode) {
+  if (jsonMode && !/deepseek-reasoner/i.test(model)) {
     body.response_format = { type: 'json_object' };
   }
 
   let { res, rawData } = await fetchJsonWithBody(base, apiKey, body, signal);
 
-  // 部分中转网关/推理模型不支持 reasoning_effort 或 response_format，遇到 400 自动去除重试一次
-  if (!res.ok && res.status === 400 && ('reasoning_effort' in body || 'response_format' in body)) {
+  // Strip reasoning_effort before response_format if a gateway returns HTTP 400.
+  if (!res.ok && res.status === 400 && 'reasoning_effort' in body) {
+    const fallback1 = { ...body };
+    delete fallback1.reasoning_effort;
+    ({ res, rawData } = await fetchJsonWithBody(base, apiKey, fallback1, signal));
+    if (!res.ok && res.status === 400 && 'response_format' in fallback1) {
+      const fallback2 = { ...fallback1 };
+      delete fallback2.response_format;
+      ({ res, rawData } = await fetchJsonWithBody(base, apiKey, fallback2, signal));
+    }
+  } else if (!res.ok && res.status === 400 && 'response_format' in body) {
     const fallbackBody = { ...body };
-    delete fallbackBody.reasoning_effort;
     delete fallbackBody.response_format;
     ({ res, rawData } = await fetchJsonWithBody(base, apiKey, fallbackBody, signal));
   }
@@ -298,9 +330,9 @@ export async function callChatCompletion(
     optionsOrSignal && typeof optionsOrSignal === 'object' && 'aborted' in optionsOrSignal
       ? { signal: optionsOrSignal }
       : (optionsOrSignal ?? {});
-  const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
-  const autoContinue = options.autoContinue !== false;
   const jsonMode = Boolean(options.jsonMode);
+  const maxTokens = options.maxTokens ?? (jsonMode ? undefined : DEFAULT_MAX_TOKENS);
+  const autoContinue = options.autoContinue !== false;
 
   let first = await requestCompletionOnce(config, messages, maxTokens, options.signal, jsonMode);
 

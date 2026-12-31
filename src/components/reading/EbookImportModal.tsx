@@ -166,6 +166,17 @@ function groupParagraphsForOffline(paragraphs: string[]): string[] {
   return groups;
 }
 
+function prepareParagraphsForAi(paragraphs: string[]): string[] {
+  if (paragraphs.length <= 12) return paragraphs;
+  const groupCount = 8;
+  const groupSize = Math.ceil(paragraphs.length / groupCount);
+  const groups: string[] = [];
+  for (let i = 0; i < paragraphs.length; i += groupSize) {
+    groups.push(paragraphs.slice(i, i + groupSize).join('\n\n'));
+  }
+  return groups;
+}
+
 export const EbookImportModal: React.FC<EbookImportModalProps> = ({
   open,
   onClose,
@@ -194,6 +205,7 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
   const [chapterTitle, setChapterTitle] = useState('');
   const [traditionId, setTraditionId] = useState<TraditionId>('buddhism');
   const [generating, setGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState<string | null>(null);
 
   const refreshShelf = useCallback(async () => {
     setLoadingShelf(true);
@@ -419,6 +431,7 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
 
     setErrorMsg(null);
     setGenerating(true);
+    setGenProgress(null);
 
     const newId = `custom_${Date.now()}`;
     const cleanWork = workTitle.trim() || activeBook.title;
@@ -426,14 +439,30 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
     const cleanTitle = chapterTitle.trim() || activeChapter.title;
     const traditionName = TRADITION_MAP[traditionId]?.name ?? traditionId;
 
-    const rawJoined = selectedParagraphs.join('\n\n');
-    const excerptForPrompt =
-      rawJoined.length > 6000
-        ? `${rawJoined.slice(0, 6000)}\n（注：因所选超 6000 字，仅截取前 6000 字供模型分析）`
-        : rawJoined;
+    const aiParagraphs = prepareParagraphsForAi(selectedParagraphs);
+    const total = aiParagraphs.length;
+    const BATCH_SIZE = 2;
 
-    try {
-      const prompt = `请为东方生命科学修行网站「道枢」基于以下用户从电子书中选出的原书片段，生成一篇结构化的深度经典细读 JSON 数据。
+    const generateBatch = async (
+      batch: string[],
+      startIndex: number,
+      includeMeta: boolean,
+    ): Promise<{
+      intro?: string;
+      period?: string;
+      difficulty?: ClassicChapter['difficulty'];
+      passages: ClassicPassage[];
+    }> => {
+      const startLabel = startIndex + 1;
+      const endLabel = startIndex + batch.length;
+      const excerptBlock = batch
+        .map((text, offset) => `【第 ${startIndex + offset + 1} 段】\n${text.slice(0, 2400)}`)
+        .join('\n\n');
+      const metaFields = includeMeta
+        ? `  "intro": "导读概述（70字内，点明此选段的核心关窍与现代价值）",\n  "period": "成书年代或版本标注",\n  "difficulty": "入门",\n`
+        : '';
+
+      const prompt = `请为东方生命科学修行网站「道枢」基于以下第 ${startLabel}–${endLabel} 段原书片段，生成精炼的结构化经典细读 JSON 数据。
 
 书名：《${cleanWork}》
 作者：${cleanAuthor}
@@ -441,28 +470,31 @@ export const EbookImportModal: React.FC<EbookImportModalProps> = ({
 研习主题：${cleanTitle}
 归属脉络：${traditionName}
 
-【用户选定的原书片段】：
-${excerptForPrompt}
+【第 ${startLabel}–${endLabel} 段原书片段】：
+${excerptBlock}
 
-严格只输出合法 JSON 对象（不要加 markdown 代码块；JSON 字符串值内禁止出现未转义换行符，如需换行请使用 \\n），结构如下：
+重要规则：
+1. 严禁输出 original 原文字段（系统已在本地保留原段正文），请只输出精解字段；
+2. 每项必须带准确的 "index"（整数，对应段号 ${startLabel} 到 ${endLabel}）；
+3. 保持精炼：vernacular 为平实白话直译（精炼忠实）；structure 2–3 条（每条 20–40 字）；keyWords 1–2 个词条（每条 gloss 20–45 字）；misreading 30–60 字；practiceNote 30–60 字；microCheck 含 1 题 + 3 个短选项 + explanation（40 字内）；
+4. 严格只输出合法 JSON 对象（不要加 markdown 代码块；所有双引号内禁止出现未转义换行符或未转义英文双引号，如需引用请用中文弯引号“”或单引号，换行请用 \\n）。
+
+结构如下：
 {
-  "intro": "导读概述（80字内，点明此选段的核心关窍与现代价值）",
-  "period": "成书年代或版本标注",
-  "difficulty": "入门",
-  "passages": [
+${metaFields}  "passages": [
     {
+      "index": ${startLabel},
       "heading": "段落小标题",
-      "original": "忠实保留的原文选段（可按逻辑拆为 1–4 节，尽量忠于原文字句，不要虚构）",
       "vernacular": "准确平实的现代白话直译",
-      "structure": ["逻辑与实修拆骨步骤1", "步骤2", "步骤3"],
-      "keyWords": [{"word": "关键词", "gloss": "精准考据释义"}],
-      "misreading": "常见误读纠偏",
-      "practiceNote": "可落地的现代实修与神经科学/生命科学提示",
+      "structure": ["逻辑与实修拆骨步骤1（20–40字）", "步骤2"],
+      "keyWords": [{"word": "关键词", "gloss": "精准考据释义（20–45字）"}],
+      "misreading": "常见误读纠偏（30–60字）",
+      "practiceNote": "可落地的现代实修提示（30–60字）",
       "microCheck": {
-        "question": "一道检验是否真正读懂此段的单选题",
+        "question": "一道检验是否读懂此段的单选题",
         "options": ["选项A", "选项B", "选项C"],
         "correctIndex": 0,
-        "explanation": "解析"
+        "explanation": "解析（40字内）"
       }
     }
   ]
@@ -473,72 +505,137 @@ ${excerptForPrompt}
         [
           {
             role: 'system',
-            content: '你是精通佛道儒瑜伽典籍考据与现代神经科学的导师，忠实于用户提供的原文片段，只输出严格 JSON。',
+            content: '你是精通佛道儒瑜伽典籍考据与现代神经科学的导师，只输出严格 JSON。',
           },
           { role: 'user', content: prompt },
         ],
-        { maxTokens: 8192, autoContinue: false, jsonMode: true },
+        { autoContinue: false, jsonMode: true },
       );
 
       const parsed = parseLlmJsonObject(raw);
       const rawPassages: unknown[] = Array.isArray(parsed.passages) ? parsed.passages : [];
+      const rawItems = rawPassages.filter(
+        (item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'),
+      );
 
-      const passages: ClassicPassage[] = rawPassages
-        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-        .map((p, idx) => {
-          const original =
-            typeof p.original === 'string' && p.original.trim()
-              ? p.original.trim()
-              : selectedParagraphs[Math.min(idx, selectedParagraphs.length - 1)] ?? excerptForPrompt;
-          const heading =
-            typeof p.heading === 'string' && p.heading.trim()
-              ? p.heading.trim()
-              : `${cleanTitle} · 第 ${idx + 1} 节`;
-          const vernacular =
-            typeof p.vernacular === 'string' && p.vernacular.trim()
-              ? p.vernacular.trim()
-              : '结合上下文，用平实白话转述此段核心含义。';
-          const structure = Array.isArray(p.structure)
-            ? p.structure.map((s) => String(s ?? '').trim()).filter(Boolean)
-            : [];
-          const keyWords = Array.isArray(p.keyWords)
-            ? (p.keyWords as unknown[])
-                .filter((kw): kw is Record<string, unknown> => Boolean(kw && typeof kw === 'object'))
-                .map((kw) => ({
-                  word: String(kw.word ?? '').trim(),
-                  ...(typeof kw.original === 'string' && kw.original.trim()
-                    ? { original: kw.original.trim() }
-                    : {}),
-                  gloss: String(kw.gloss ?? '').trim(),
-                }))
-                .filter((kw) => kw.word && kw.gloss)
-            : [];
-          const misreading =
-            typeof p.misreading === 'string' && p.misreading.trim()
-              ? p.misreading.trim()
-              : '切忌把古典修心语汇神秘化或断章取义。';
-          const practiceNote =
-            typeof p.practiceNote === 'string' && p.practiceNote.trim()
-              ? p.practiceNote.trim()
-              : undefined;
-          const microCheck = sanitizeMicroCheck(p.microCheck);
+      if (rawItems.length === 0) {
+        throw new Error(`第 ${startLabel}–${endLabel} 段未返回有效细读数据，请重试。`);
+      }
 
-          return {
-            id: `${newId}_p${idx + 1}`,
-            heading,
-            original,
-            originalLang: `《${cleanWork}》· ${activeChapter.title}`,
-            vernacular,
-            structure,
-            keyWords,
-            misreading,
-            ...(practiceNote ? { practiceNote } : {}),
-            ...(microCheck ? { microCheck } : {}),
-          };
-        });
+      const mapped: ClassicPassage[] = batch.map((origText, offset) => {
+        const globalNumber = startIndex + offset + 1;
+        const byIndex = rawItems.find(
+          (item) => typeof item.index === 'number' && Math.round(item.index) === globalNumber,
+        );
+        const p = byIndex ?? rawItems[offset] ?? {};
+        const heading =
+          typeof p.heading === 'string' && p.heading.trim()
+            ? p.heading.trim()
+            : `${cleanTitle} · 第 ${globalNumber} 节`;
+        const vernacular =
+          typeof p.vernacular === 'string' && p.vernacular.trim()
+            ? p.vernacular.trim()
+            : '结合上下文，用平实白话转述此段核心含义。';
+        const structure = Array.isArray(p.structure)
+          ? p.structure.map((s) => String(s ?? '').trim()).filter(Boolean)
+          : [];
+        const keyWords = Array.isArray(p.keyWords)
+          ? (p.keyWords as unknown[])
+              .filter((kw): kw is Record<string, unknown> => Boolean(kw && typeof kw === 'object'))
+              .map((kw) => ({
+                word: String(kw.word ?? '').trim(),
+                ...(typeof kw.original === 'string' && kw.original.trim()
+                  ? { original: kw.original.trim() }
+                  : {}),
+                gloss: String(kw.gloss ?? '').trim(),
+              }))
+              .filter((kw) => kw.word && kw.gloss)
+          : [];
+        const misreading =
+          typeof p.misreading === 'string' && p.misreading.trim()
+            ? p.misreading.trim()
+            : '切忌把古典修心语汇神秘化或断章取义。';
+        const practiceNote =
+          typeof p.practiceNote === 'string' && p.practiceNote.trim()
+            ? p.practiceNote.trim()
+            : undefined;
+        const microCheck = sanitizeMicroCheck(p.microCheck);
 
-      if (passages.length === 0) {
-        throw new Error('模型未返回有效细读段落，请重试或改用「离线即时生成细读」。');
+        return {
+          id: `${newId}_p${globalNumber}`,
+          heading,
+          original: origText,
+          originalLang: `《${cleanWork}》· ${activeChapter.title}`,
+          vernacular,
+          structure,
+          keyWords,
+          misreading,
+          ...(practiceNote ? { practiceNote } : {}),
+          ...(microCheck ? { microCheck } : {}),
+        };
+      });
+
+      return {
+        intro:
+          includeMeta && typeof parsed.intro === 'string' && parsed.intro.trim()
+            ? parsed.intro.trim()
+            : undefined,
+        period:
+          includeMeta && typeof parsed.period === 'string' && parsed.period.trim()
+            ? parsed.period.trim()
+            : undefined,
+        difficulty:
+          includeMeta && (parsed.difficulty === '入门' || parsed.difficulty === '深修')
+            ? parsed.difficulty
+            : undefined,
+        passages: mapped,
+      };
+    };
+
+    try {
+      const passages: ClassicPassage[] = new Array(total);
+      let metaIntro: string | undefined;
+      let metaPeriod: string | undefined;
+      let metaDifficulty: ClassicChapter['difficulty'] = '进阶';
+
+      for (let start = 0; start < total; start += BATCH_SIZE) {
+        const end = Math.min(start + BATCH_SIZE, total);
+        const batch = aiParagraphs.slice(start, end);
+        const isFirstBatch = start === 0;
+        setGenProgress(
+          start + 1 === end
+            ? `正在生成第 ${start + 1} / ${total} 段…`
+            : `正在生成第 ${start + 1}–${end} / ${total} 段…`,
+        );
+
+        try {
+          const result = await generateBatch(batch, start, isFirstBatch);
+          if (result.intro) metaIntro = result.intro;
+          if (result.period) metaPeriod = result.period;
+          if (result.difficulty) metaDifficulty = result.difficulty;
+          result.passages.forEach((p, offset) => {
+            passages[start + offset] = p;
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (batch.length > 1 && msg.includes('finish_reason: length')) {
+            for (let offset = 0; offset < batch.length; offset += 1) {
+              const singleStart = start + offset;
+              setGenProgress(`正在生成第 ${singleStart + 1} / ${total} 段…`);
+              const singleResult = await generateBatch(
+                [batch[offset]],
+                singleStart,
+                isFirstBatch && offset === 0,
+              );
+              if (singleResult.intro) metaIntro = singleResult.intro;
+              if (singleResult.period) metaPeriod = singleResult.period;
+              if (singleResult.difficulty) metaDifficulty = singleResult.difficulty;
+              passages[singleStart] = singleResult.passages[0];
+            }
+          } else {
+            throw err;
+          }
+        }
       }
 
       const chapter: ClassicChapter = {
@@ -548,17 +645,12 @@ ${excerptForPrompt}
         traditionId,
         masterId: '',
         masterName: `${cleanAuthor} · AI 电子书细读`,
-        period:
-          typeof parsed.period === 'string' && parsed.period.trim()
-            ? parsed.period.trim()
-            : `${FORMAT_LABELS[activeBook.format].label} 选段`,
-        difficulty:
-          parsed.difficulty === '入门' || parsed.difficulty === '深修' ? parsed.difficulty : '进阶',
+        period: metaPeriod ?? `${FORMAT_LABELS[activeBook.format].label} 选段`,
+        difficulty: metaDifficulty,
         estimatedMinutes: Math.max(5, passages.length * 5),
         intro:
-          typeof parsed.intro === 'string' && parsed.intro.trim()
-            ? parsed.intro.trim()
-            : `基于《${cleanWork}》「${activeChapter.title}」选段（${selectedParagraphs.length} 段 · ${selectedCharCount} 字）生成的结构化深度细读。`,
+          metaIntro ??
+          `基于《${cleanWork}》「${activeChapter.title}」选段（${selectedParagraphs.length} 段 · ${selectedCharCount} 字）生成的结构化深度细读。`,
         passages,
       };
 
@@ -570,6 +662,7 @@ ${excerptForPrompt}
       );
     } finally {
       setGenerating(false);
+      setGenProgress(null);
     }
   };
 
@@ -1059,9 +1152,9 @@ ${excerptForPrompt}
                 <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">
                   （建议 200–2500 字效果最佳）
                 </span>
-                {selectedCharCount > 6000 && (
+                {selectedParagraphs.length > 2 && (
                   <span className="ml-1.5 text-[11px] text-[var(--accent-amber)]">
-                    · AI 生成将截取前 6000 字
+                    · 将自动分批（每批 2 段）逐段精解
                   </span>
                 )}
               </div>
@@ -1083,7 +1176,7 @@ ${excerptForPrompt}
                 >
                   {generating ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在生成深度细读…
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> {genProgress ?? '正在生成深度细读…'}
                     </>
                   ) : (
                     <>
