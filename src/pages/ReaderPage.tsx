@@ -267,6 +267,12 @@ export const ReaderPage: React.FC = () => {
 
         const beginUtterance = () => {
           if (sessionTokenRef.current !== token) return;
+          if (continueChapter && idx + 1 < list.length) {
+            const nextPassage = list[idx + 1];
+            naturalAudio.prefetch(`reader::${nextPassage.id}`, nextPassage.original, {
+              rate: speechRateRef.current,
+            });
+          }
           void naturalAudio.playNarration(`reader::${passage.id}`, passage.original, {
             cadence: 'reading',
             rate: speechRateRef.current,

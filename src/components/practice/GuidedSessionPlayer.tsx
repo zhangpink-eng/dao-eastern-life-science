@@ -124,6 +124,8 @@ export const GuidedSessionPlayer: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showScript, setShowScript] = useState(true);
   const [showSegmentList, setShowSegmentList] = useState(false);
+  const [showMentorVideo, setShowMentorVideo] = useState(true);
+  const mentorVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Audio controls — default to real Flow Music Eastern BGM
   const [voiceEnabled, setVoiceEnabled] = useState(true);
@@ -223,6 +225,18 @@ export const GuidedSessionPlayer: React.FC = () => {
     }
   }, []);
 
+  useEffect(() => {
+    const vid = mentorVideoRef.current;
+    if (!vid) return;
+    if (isPlaying && showMentorVideo) {
+      vid.play().catch(() => {
+        // ignore autoplay rejections
+      });
+    } else {
+      vid.pause();
+    }
+  }, [isPlaying, showMentorVideo]);
+
   const speakSegmentScript = useCallback(
     (seg: GuidedSegment | undefined, delayMs = 240) => {
       clearSpeechTimer();
@@ -231,10 +245,15 @@ export const GuidedSessionPlayer: React.FC = () => {
 
       speechTimerRef.current = window.setTimeout(() => {
         if (!voiceEnabledRef.current || !speechSupported) return;
-        void naturalAudio.playNarration(`guided::${seg.id}`, seg.spokenScript, {
+        void naturalAudio.playNarration(seg.id, seg.spokenScript, {
           cadence: 'meditative',
-          rate: speedRef.current === 1 ? undefined : 1.15,
+          rate: speedRef.current === 1 ? 1.0 : 1.25,
         });
+        const curList = sessionRef.current?.segments ?? [];
+        const nextSeg = curList[segIdxRef.current + 1];
+        if (nextSeg) {
+          naturalAudio.prefetch(nextSeg.id, nextSeg.spokenScript);
+        }
       }, delayMs);
     },
     [clearSpeechTimer, speechSupported],
@@ -668,6 +687,26 @@ export const GuidedSessionPlayer: React.FC = () => {
           </div>
         ) : (
           <div className={`flex flex-col items-center space-y-5 text-center ${darkZen ? 'my-auto py-4' : 'py-2'}`}>
+            {/* 禅室伴修导师微循环视频（Flow Veo 3.1 - Lite） */}
+            {showMentorVideo && (
+              <div className="relative mx-auto w-full max-w-[300px] overflow-hidden rounded-2xl border border-[var(--accent-jade)]/35 shadow-sm">
+                <video
+                  ref={mentorVideoRef}
+                  src="./video/daoshu-mentor-zen.mp4"
+                  poster="./video/daoshu-mentor-zen.jpg"
+                  loop
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="aspect-[16/9] w-full object-cover"
+                  aria-label="禅室伴修导师"
+                />
+                <span className="pointer-events-none absolute right-2 bottom-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white/90 backdrop-blur-xs">
+                  {isPlaying ? '伴修共息中' : '静谧候场'}
+                </span>
+              </div>
+            )}
+
             {/* 呼吸光晕圆环 */}
             <div className="relative flex h-48 w-48 items-center justify-center sm:h-52 sm:w-52">
               <div
@@ -992,6 +1031,17 @@ export const GuidedSessionPlayer: React.FC = () => {
                 }`}
               >
                 <span>{showScript ? '隐藏口令' : '显示口令'}</span>
+              </button>
+
+              {/* 伴修画面开关 */}
+              <button
+                type="button"
+                onClick={() => setShowMentorVideo((v) => !v)}
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  showMentorVideo ? chipActiveBg : chipBg
+                }`}
+              >
+                <span>{showMentorVideo ? '伴修画面开' : '伴修画面关'}</span>
               </button>
             </div>
 

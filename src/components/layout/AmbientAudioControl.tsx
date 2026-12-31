@@ -19,12 +19,20 @@ import {
   isCloudTtsConfigured,
   naturalAudio,
   subscribeAudioState,
+  TTS_PRESETS,
   type DaoAudioSnapshot,
   type RankedVoice,
 } from '../../services/naturalAudio';
 
 const RATE_OPTIONS = [0.78, 0.86, 0.92, 1.0, 1.08];
-const CLOUD_VOICES = ['nova', 'shimmer', 'alloy', 'echo', 'fable', 'onyx'];
+const CLOUD_VOICES = [
+  { value: 'FunAudioLLM/CosyVoice2-0.5B:anna', label: 'CosyVoice Anna（温润女声）' },
+  { value: 'FunAudioLLM/CosyVoice2-0.5B:alex', label: 'CosyVoice Alex（沉稳男声）' },
+  { value: 'nova', label: 'OpenAI Nova' },
+  { value: 'shimmer', label: 'OpenAI Shimmer' },
+  { value: 'alloy', label: 'OpenAI Alloy' },
+  { value: 'echo', label: 'OpenAI Echo' },
+];
 
 export const AmbientAudioControl: React.FC = () => {
   const location = useLocation();
@@ -125,7 +133,7 @@ export const AmbientAudioControl: React.FC = () => {
 
       {open && (
         <div
-          className="card-editorial absolute right-0 top-10 z-50 w-[336px] max-w-[calc(100vw-2rem)] space-y-4 rounded-2xl p-4 text-xs shadow-xl"
+          className="card-editorial absolute right-0 top-10 z-50 w-[348px] max-w-[calc(100vw-2rem)] space-y-4 rounded-2xl p-4 text-xs shadow-xl"
           role="dialog"
           aria-label="道枢东方声景与自然人声控制台"
         >
@@ -237,41 +245,52 @@ export const AmbientAudioControl: React.FC = () => {
 
           <hr className="border-[var(--border-color)]" />
 
-          {/* 自然人声引擎 */}
+          {/* 自然人声引擎（L1 预渲染真声 + L2 BYOK 云端 + L3 连贯本地） */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                 <Mic className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
                 <span>自然人声导引</span>
+                <span className="rounded bg-[color-mix(in_srgb,var(--accent-amber)_14%,transparent)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--accent-amber)]">
+                  {snap.narratingMode === 'static'
+                    ? '预渲染真声'
+                    : cloudReady
+                      ? '云端 TTS'
+                      : '本地优选'}
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   void naturalAudio.speak(
-                    '__daoshu_preview__',
-                    '请缓缓吸气，感受胸腹自然起伏。呼气时松开双肩，致虚极，守静笃。',
+                    'rx-focus-0',
+                    '坐姿端正，吸气四拍，止息四拍，呼气四拍，空停四拍。像古砚研墨一样，让心意凝定下来。',
                     { cadence: 'meditative' },
                   );
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-amber)]/45 bg-[color-mix(in_srgb,var(--accent-amber)_10%,var(--bg-surface))] px-2.5 py-1 text-[10px] font-semibold text-[var(--accent-amber)] hover:border-[var(--accent-amber)]"
               >
-                {snap.narratingId === '__daoshu_preview__' ? (
+                {snap.narratingId === 'rx-focus-0' ? (
                   <>
                     <Square className="h-2.5 w-2.5" /> 停止
                   </>
                 ) : (
                   <>
-                    <Play className="h-2.5 w-2.5" /> 试听人声
+                    <Play className="h-2.5 w-2.5" /> 试听真声
                   </>
                 )}
               </button>
             </div>
 
+            <p className="rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[10px] leading-relaxed text-[var(--text-muted)]">
+              6 节导引课与「此刻一键起修」已内置预渲染神经人声 MP3（零 Key 秒播）。macOS 经典细读如需更自然离线音色，可在「系统设置 → 辅助功能 → 朗读内容 → 系统声音」免费下载 <strong>Siri（中文普通话）</strong>。
+            </p>
+
             <div className="space-y-1">
               <label className="flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
-                <span>本地自然中文人声</span>
+                <span>本地兜底音色</span>
                 <span className="truncate pl-2 text-[var(--text-secondary)]">
-                  当前：{cloudReady ? `云端 ${snap.tts.voice}` : snap.activeVoiceLabel}
+                  当前：{cloudReady ? `云端 ${snap.tts.voice.split(':').pop()}` : snap.activeVoiceLabel}
                 </span>
               </label>
               <select
@@ -280,7 +299,7 @@ export const AmbientAudioControl: React.FC = () => {
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] focus:border-[var(--accent-jade)] focus:outline-none"
                 aria-label="选择自然人声"
               >
-                <option value="">自动优选最自然中文人声</option>
+                <option value="">自动优选最流畅人声（推荐）</option>
                 {voices.slice(0, 24).map((rv) => (
                   <option key={rv.voice.name} value={rv.voice.name}>
                     [{rv.tierLabel}] {rv.voice.name} ({rv.voice.lang})
@@ -290,7 +309,7 @@ export const AmbientAudioControl: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-medium text-[var(--text-muted)]">基准语速</span>
+              <span className="text-[10px] font-medium text-[var(--text-muted)]">语速</span>
               <div className="flex gap-1">
                 {RATE_OPTIONS.map((r) => (
                   <button
@@ -318,7 +337,7 @@ export const AmbientAudioControl: React.FC = () => {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Cloud className="h-3 w-3 text-[var(--accent-indigo)]" />
-                  云端真人级 TTS（BYOK · 可选）
+                  全站云端真人级 TTS（BYOK · 可选）
                   {cloudReady && (
                     <span className="rounded bg-[color-mix(in_srgb,var(--accent-jade)_18%,transparent)] px-1 text-[9px] font-semibold text-[var(--accent-jade)]">
                       已启用
@@ -341,14 +360,46 @@ export const AmbientAudioControl: React.FC = () => {
                       }
                       className="accent-[var(--accent-indigo)]"
                     />
-                    <span>启用云端 TTS（一次生成本地永久缓存）</span>
+                    <span>启用云端 TTS（自动预取下一段并永久缓存）</span>
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TTS_PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          naturalAudio.updateCloudTtsConfig({
+                            enabled: true,
+                            baseUrl: p.baseUrl,
+                            model: p.model,
+                            voice: p.voice,
+                            useRelay: p.useRelay,
+                          })
+                        }
+                        className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-indigo)] hover:text-[var(--accent-indigo)]"
+                        title={p.hint}
+                      >
+                        一键填入：{p.label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-[10px] text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={snap.tts.useRelay}
+                      onChange={(e) =>
+                        naturalAudio.updateCloudTtsConfig({ useRelay: e.target.checked })
+                      }
+                      className="accent-[var(--accent-indigo)]"
+                    />
+                    <span>经 wisdom-sync 零密钥中继（解决浏览器 CORS 限制）</span>
                   </label>
                   <input
                     value={snap.tts.baseUrl}
                     onChange={(e) =>
                       naturalAudio.updateCloudTtsConfig({ baseUrl: e.target.value })
                     }
-                    placeholder="Base URL，如 https://api.openai.com/v1"
+                    placeholder="Base URL，如 https://api.siliconflow.cn/v1"
                     className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px]"
                   />
                   <input
@@ -377,8 +428,8 @@ export const AmbientAudioControl: React.FC = () => {
                       className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 text-[11px]"
                     >
                       {CLOUD_VOICES.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
+                        <option key={v.value} value={v.value}>
+                          {v.label}
                         </option>
                       ))}
                     </select>

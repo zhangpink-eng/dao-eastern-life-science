@@ -6,6 +6,13 @@ export interface EastWestPoint {
   westView: string;
 }
 
+export interface SophiaLink {
+  label: string;
+  philosopherId: string;
+  note: string;
+  path?: string;
+}
+
 export interface EastWestDialogue {
   id: string;
   title: string;
@@ -21,6 +28,7 @@ export interface EastWestDialogue {
   points: EastWestPoint[];
   modernSynthesis: string;
   practiceTakeaway: string;
+  sophiaLink?: SophiaLink;
 }
 
 export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
@@ -64,6 +72,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '二者与现代认知行为疗法（CBT）的“事件—信念—反应”模型深度共振：把精力从争辩无法掌控的外界撤回，用来校准当下认知评估与价值一致的小行动。',
     practiceTakeaway:
       '下次感到委屈或愤怒时，先在纸上写两栏：“我无法控制的变量”与“此刻符合良知的一个最小行动”，做完 4 轮箱式呼吸后仅执行右栏。',
+    sophiaLink: {
+      label: '去《爱智之径》读爱比克泰德',
+      philosopherId: 'epictetus',
+      note: '互证斯多葛控制二分法与《手册》原典细读',
+    },
   },
   {
     id: 'husserl-zhiyi-zhiguan',
@@ -105,6 +118,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '正念认知科学常以“去中心化”与神经现象学串联二者：第一人称精细觉察搭配第三人称脑成像，既帮助我们松开自动叙事反刍，又保留清晰而不冷漠的当下辨识力。',
     practiceTakeaway:
       '面对一件令你心烦的小事，先练习“加括号”三分钟：不急于贴上“他很自私”或“我完了”的标签，只用感官语言记录“胸口发紧、思绪重复、呼吸变浅”。',
+    sophiaLink: {
+      label: '去《爱智之径》读胡塞尔',
+      philosopherId: 'husserl',
+      note: '互证现象学悬置与第一人称意识考察',
+    },
   },
   {
     id: 'spinoza-shankara-advaita',
@@ -146,6 +164,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '系统论与现代生态学重述了这种“整体先于碎片”的洞见：个体的呼吸、肠道菌群、情绪与社会关系原本嵌入同一张交互之网，减少孤立感本身便能显著降低存在性焦虑。',
     practiceTakeaway:
       '在窗前静坐两分钟，依次觉察“我的想法—我的呼吸—室内空气—远处树影”，问自己：如果边界其实没有画得那么死，此刻的紧绷是否能松开一分？',
+    sophiaLink: {
+      label: '去《爱智之径》读斯宾诺莎',
+      philosopherId: 'spinoza',
+      note: '互证“神即自然”与几何学实体论',
+    },
   },
   {
     id: 'jung-taiyi-jinhua',
@@ -187,6 +210,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '将两者合参能避免两大极端：既不陷入缺乏身体根基的纯概念剖析，也不落入神秘玄虚的逃避幻想，而是把情绪阴暗面转化为可被安放、理解与整合的生命燃料。',
     practiceTakeaway:
       '当某种反复出现的情绪困扰你时，先花三分钟用道家绵长呼气安顿小腹，再把它画成或写成“一个来访的信使”，问它正在提醒你哪项被忽略的需求。',
+    sophiaLink: {
+      label: '去《爱智之径》读叔本华',
+      philosopherId: 'schopenhauer',
+      note: '互证意志、潜意识与东方静观传统',
+    },
   },
   {
     id: 'aristotle-zhongyong',
@@ -228,6 +256,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '现代自适应控制与情绪调节研究印证了“时中”逻辑：健康人格从不等于永远温和或永远强硬，而是具备高度情境敏感度，能依据反馈灵活动态微调输出强度。',
     practiceTakeaway:
       '复盘今天一次让你略感后悔的表达，写下它的“过度版”和“不及版”，再拟定一句“发而中节”的替代说法，为下一次同类处境预先排练。',
+    sophiaLink: {
+      label: '去《爱智之径》读亚里士多德',
+      philosopherId: 'aristotle',
+      note: '互证黄金中道与《尼各马可伦理学》细读',
+    },
   },
   {
     id: 'heraclitus-zhuangzi-flux',
@@ -269,6 +302,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '心理灵活性（ACT 接纳承诺疗法）核心正与二者相通：焦虑常来自试图用固定剧本控制流动生活；学会在变化里微调姿态，远比强行冻结现状更有生命力。',
     practiceTakeaway:
       '把一句让你僵住的自我判断（如“我总是拖延”）改写为流动陈述（“此刻在面对这件事时，我正感到阻力与想逃避的冲动”），留意身体是否松动了一点。',
+    sophiaLink: {
+      label: '去《爱智之径》读赫拉克利特',
+      philosopherId: 'heraclitus',
+      note: '互证“万物皆流”与对立统一逻各斯',
+    },
   },
   {
     id: 'william-james-patanjali',
@@ -310,6 +348,11 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '当代认知神经科学证实了这种“拉回训练”机制：每一次觉察到走神并将注意移回呼吸，都会同步锻炼背外侧前额叶的执行控制网络与岛叶的元觉察敏感度。',
     practiceTakeaway:
       '做 5 分钟瑜伽平衡调息时，不再懊恼“我又走神了”，而是每发现一次走神就在心中微笑默念“已拉回”，把它当作一次成功的意志力深蹲。',
+    sophiaLink: {
+      label: '去《爱智之径》读威廉·詹姆斯',
+      philosopherId: 'james',
+      note: '互证意识流、注意训练与实用主义行动观',
+    },
   },
   {
     id: 'hume-nagarjuna-noself',
@@ -351,5 +394,10 @@ export const EAST_WEST_DIALOGUES: EastWestDialogue[] = [
       '现代认知科学与预测加工模型同样发现：大脑并不存在一个控制全局的“中央小人”，所谓的“我”是由身体内感受、记忆叙事与社会反馈实时编织的动态界面。',
     practiceTakeaway:
       '当你被一句否定刺痛时，试着问：“痛的是哪一个固定标签？如果这个‘我’只是此刻不断流动的经验束，我还需要拼命捍卫一块永不变形的雕塑吗？”',
+    sophiaLink: {
+      label: '去《爱智之径》读大卫·休谟',
+      philosopherId: 'hume',
+      note: '互证“自我捆绑理论”与经验主义论证',
+    },
   },
 ];

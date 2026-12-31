@@ -887,6 +887,26 @@ export const StudyPage: React.FC = () => {
           </section>
         </div>
       )}
+
+      {/* 姐妹馆低调入口（共用 wisdom-sync 端到端加密后端，各自独立风格与域名） */}
+      <footer className="subtle-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4 text-xs">
+        <div className="space-y-0.5">
+          <div className="font-serif-editorial text-sm font-bold text-[var(--text-primary)]">
+            姐妹馆 · 《爱智之径 · Sophia》西方哲学史
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            共用零知识加密同步后端，风格与访问地址完全独立；可对照古希腊至当代 50 位哲学家与论证拆弹沙盒。
+          </p>
+        </div>
+        <a
+          href="https://zhangpink-eng.github.io/sophia-philosophy-learning/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-indigo)] hover:text-[var(--accent-indigo)]"
+        >
+          前往爱智之径 <ArrowRight className="h-3.5 w-3.5" />
+        </a>
+      </footer>
     </div>
   );
 };

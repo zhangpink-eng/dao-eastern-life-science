@@ -373,6 +373,27 @@ export const EastWestDialogueSection: React.FC = () => {
               </p>
             </div>
           </div>
+
+          {activeDialogue.sophiaLink && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--accent-indigo)]/30 bg-[color-mix(in_srgb,var(--accent-indigo)_6%,var(--bg-surface))] px-5 py-3.5 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-[var(--accent-indigo)]">
+                  双镜辉映 · 姐妹馆《爱智之径》直达
+                </div>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  {activeDialogue.sophiaLink.note}
+                </p>
+              </div>
+              <a
+                href={`https://zhangpink-eng.github.io/sophia-philosophy-learning/#/${activeDialogue.sophiaLink.path ?? `philosopher/${activeDialogue.sophiaLink.philosopherId}`}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--accent-indigo)]/45 bg-[var(--bg-surface)] px-3.5 py-2 font-semibold text-[var(--accent-indigo)] transition hover:bg-[var(--accent-indigo)] hover:text-white"
+              >
+                {activeDialogue.sophiaLink.label} <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          )}
         </article>
       )}
     </div>

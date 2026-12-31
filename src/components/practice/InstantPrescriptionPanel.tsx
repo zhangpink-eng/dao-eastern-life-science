@@ -108,14 +108,18 @@ export const InstantPrescriptionPanel: React.FC<Props> = ({ compact = false }) =
         stepIdxRef.current = nextIdx;
         setStepIdx(nextIdx);
         playSingingBowl({ pitch: 261.63, duration: 3.8, volume: 0.22 });
-        void naturalAudio.playNarration(`rx::${nextStep.id}`, nextStep.spokenCue, {
+        void naturalAudio.playNarration(`rx-${selectedState}-${nextIdx}`, nextStep.spokenCue, {
           cadence: 'meditative',
         });
+        const upcoming = prescription.steps[nextIdx + 1];
+        if (upcoming) {
+          naturalAudio.prefetch(`rx-${selectedState}-${nextIdx + 1}`, upcoming.spokenCue);
+        }
         return nextStep.durationMinutes * 60;
       });
     }, tickMs);
     return () => window.clearInterval(timer);
-  }, [running, fastPreview, prescription.steps]);
+  }, [running, fastPreview, prescription.steps, selectedState]);
 
   const handleSelectState = (id: MindStateId) => {
     stopSession();
@@ -137,9 +141,11 @@ export const InstantPrescriptionPanel: React.FC<Props> = ({ compact = false }) =
     playSessionBell('start', 0.25);
     void naturalAudio.playBgm(prescription.recommendedBgm);
     window.setTimeout(() => {
-      void naturalAudio.playNarration(`rx::${first.id}`, first.spokenCue, {
+      void naturalAudio.playNarration(`rx-${selectedState}-0`, first.spokenCue, {
         cadence: 'meditative',
       });
+      const second = prescription.steps[1];
+      if (second) naturalAudio.prefetch(`rx-${selectedState}-1`, second.spokenCue);
     }, 520);
   };
 
@@ -152,7 +158,7 @@ export const InstantPrescriptionPanel: React.FC<Props> = ({ compact = false }) =
       setRunning(true);
       void naturalAudio.playBgm(prescription.recommendedBgm);
       if (cur) {
-        void naturalAudio.playNarration(`rx::${cur.id}`, cur.spokenCue, {
+        void naturalAudio.playNarration(`rx-${selectedState}-${stepIdx}`, cur.spokenCue, {
           cadence: 'meditative',
         });
       }
@@ -373,7 +379,7 @@ export const InstantPrescriptionPanel: React.FC<Props> = ({ compact = false }) =
                   <button
                     type="button"
                     onClick={() => {
-                      void naturalAudio.speak(`rx_preview::${step.id}`, step.spokenCue, {
+                      void naturalAudio.speak(`rx-${selectedState}-${idx}`, step.spokenCue, {
                         cadence: 'meditative',
                       });
                     }}

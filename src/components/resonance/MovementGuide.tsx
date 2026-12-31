@@ -374,6 +374,19 @@ const PoseIllustration: React.FC<{
   );
 };
 
+const FLOW_MOVE_DEMOS: Record<string, { mp4: string; poster: string; label: string }> = {
+  'move-hold-sky': {
+    mp4: './video/daoshu-move-hold-sky.mp4',
+    poster: './video/daoshu-move-hold-sky.jpg',
+    label: '双手托天理三焦 · 真人慢动',
+  },
+  'move-taiji-standing': {
+    mp4: './video/daoshu-move-taiji-standing.mp4',
+    poster: './video/daoshu-move-taiji-standing.jpg',
+    label: '太极浑元桩 · 真人示范',
+  },
+};
+
 export const MovementGuide: React.FC = () => {
   const { addPracticeLog } = usePractice();
   const [searchParams] = useSearchParams();
@@ -383,6 +396,7 @@ export const MovementGuide: React.FC = () => {
     return MOVEMENT_PRACTICES[0]?.id ?? '';
   });
   const [stepIdx, setStepIdx] = useState(0);
+  const [visualMode, setVisualMode] = useState<'flow' | 'svg'>('flow');
 
   // 实时节奏跟练教练模式状态
   const [coachRunning, setCoachRunning] = useState(false);
@@ -765,11 +779,72 @@ export const MovementGuide: React.FC = () => {
             </span>
           </div>
 
-          <PoseIllustration
-            poseKey={practice.svgPoseKey}
-            breath={currentStep.breath}
-            stepNumber={currentStep.step}
-          />
+          {(() => {
+            const demo = FLOW_MOVE_DEMOS[practice.id];
+            if (!demo) {
+              return (
+                <PoseIllustration
+                  poseKey={practice.svgPoseKey}
+                  breath={currentStep.breath}
+                  stepNumber={currentStep.step}
+                />
+              );
+            }
+            return (
+              <div className="space-y-3">
+                <div className="inline-flex rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setVisualMode('flow')}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      visualMode === 'flow'
+                        ? 'bg-[var(--accent-jade)] text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    真人示范（Flow）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisualMode('svg')}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      visualMode === 'svg'
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    经络图解（SVG）
+                  </button>
+                </div>
+
+                {visualMode === 'flow' ? (
+                  <div className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]">
+                    <video
+                      key={demo.mp4}
+                      src={demo.mp4}
+                      poster={demo.poster}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="aspect-[16/10] w-full object-cover"
+                      aria-label={demo.label}
+                    />
+                    <p className="px-3 py-2 text-center text-[11px] text-[var(--text-muted)]">
+                      {demo.label} · 静音微循环按需加载
+                    </p>
+                  </div>
+                ) : (
+                  <PoseIllustration
+                    poseKey={practice.svgPoseKey}
+                    breath={currentStep.breath}
+                    stepNumber={currentStep.step}
+                  />
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="space-y-4 lg:col-span-7">
